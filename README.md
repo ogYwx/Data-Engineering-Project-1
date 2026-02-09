@@ -4,7 +4,7 @@
 
 | Naam                 | GitHub username                               |
 | :------------------- | :-------------------------------------------- |
-| Voornaam Familienaam | [User](https://github.com/user) |
+| Oguzcan Celikoz | [OguzcanHogent](https://github.com/OguzcanHogent) |
 | Voornaam Familienaam | [User](https://github.com/user) |
 | Voornaam Familienaam | [User](https://github.com/user) |
 
