@@ -5,7 +5,7 @@
 | Naam                 | GitHub username                               |
 | :------------------- | :-------------------------------------------- |
 | Oguzcan Celikoz | [OguzcanHogent](https://github.com/OguzcanHogent) |
-| Voornaam Familienaam | [User](https://github.com/user) |
+| Joeri Vermeulen | [Chair-Penetration](https://github.com/Chair-Penetration) |
 | Voornaam Familienaam | [User](https://github.com/user) |
 
 ## Info
