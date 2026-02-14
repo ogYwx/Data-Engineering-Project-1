@@ -1,13 +1,13 @@
 import re # For searching patterns inside the raw data
 import json #
 import csv # For writing data into csv files
-
+import requests
 
 # This script extracts data from a raw Next.js file and converts it into a structured CSV format.
-def extract_nextjs_data(file_path, output_path):
-    with open(file_path, 'r', encoding='utf-8') as f:
-        content = f.read()
-        # Loads JS into string content
+def extract_nextjs_data(url, output_path):
+    response = requests.get(url)
+    content = response.text
+    # Loads JS into string content
 
 
     # Regex to find all occurrences of self.__next_f.push([...]) and extract the JSON-like array
@@ -72,7 +72,7 @@ def extract_nextjs_data(file_path, output_path):
         writer.writerow(headers) # writes the headers into the csv file
 
         for site in extracted_sites:
-            # Safely get nested fields
+            
             loc = site.get('location', {})
             dom = site.get('domain', {})
             
@@ -94,4 +94,4 @@ def extract_nextjs_data(file_path, output_path):
     print(f"Done! Data saved to: {output_path}")
 
 # Run the function
-extract_nextjs_data('raw_data.txt', 'lijst_telpalen.csv')
+extract_nextjs_data('https://fietsflow.eco-counter.com/', 'data-ophalen-telpalen/lijst_telpalen.csv')

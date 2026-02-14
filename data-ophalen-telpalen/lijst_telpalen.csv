@@ -352,4 +352,6 @@ id;customId;name;latitude;longitude;firstData;granularity;directional;domain_id;
 300062523;GV17 Fietsen Door De Heide H;Maasmechelen - Fietsen door de Heide H;50.95948033553139;5.616609999793738;2025-10-20T08:00:00+02:00;PT1H;False;8100;FIETSBAROMETER;<p>Provincie Limburg – dienst Vrijetijdseconomie</p>
 300062626;Sint-Martens-Voeren;Sint-Martens-Voeren - Ottegraeven;50.748937;5.806831;2025-10-23T06:00:00+02:00;PT1H;False;8100;FIETSBAROMETER;<p>Provincie Limburg – dienst Vrijetijdseconomie</p>
 300063404;;F411 Sint-Gillis-Waas;51.232114030159906;4.1005394836082685;2025-12-22T10:00:00+01:00;PT15M;True;6325;Provincie Oost-Vlaanderen;
+300063942;;Roeselare F361;50.941158;3.1383513;2026-01-22T14:15:00+01:00;PT15M;True;9862;Stad Roeselare;
+300063972;;Roeselare F32;50.9609054;3.1273055;2026-01-23T13:00:00+01:00;PT15M;True;9862;Stad Roeselare;
 300064248;;F417 Oosterzele;50.9409131;3.7770352;2026-02-04T11:30:00+01:00;PT15M;True;6325;Provincie Oost-Vlaanderen;
