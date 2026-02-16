@@ -3,25 +3,25 @@ import requests
 import time
 
 # 1. Bestanden inladen
-df_telpalen = pd.read_csv('data-ophalen-telpalen/lijst_telpalen.csv', sep=';')
-df_zip = pd.read_excel('zipcodes_num_nl_2025.xls')
+df_telpalen = pd.read_csv('data/lijst_telpalen.csv', sep=';')
+df_zip = pd.read_excel('data/zipcodes_num_nl_2025.xls')
 
 # Postcodes opschonen
 df_zip['Postcode'] = pd.to_numeric(df_zip['Postcode'], errors='coerce').fillna(0).astype(int).astype(str)
 
-# 2. API Functie voor Vlaanderen (Geopunt)
-def get_geopunt_data(lat, lon):
-    url = f"https://geo.api.vlaanderen.be/geolocation/v4/Location?lat={lat}&lon={lon}"
-    try:
-        response = requests.get(url, timeout=5)
-        if response.status_code == 200:
-            data = response.json()
-            if 'LocationResult' in data and len(data['LocationResult']) > 0:
-                best_match = data['LocationResult'][0]
-                return str(best_match.get('Zipcode')), best_match.get('Municipality')
-    except Exception as e:
-        print(f"API fout voor lat {lat}, lon {lon}: {e}")
-    return None, None
+# # 2. API Functie voor Vlaanderen (Geopunt)
+# def get_geopunt_data(lat, lon):
+#     url = f"https://geo.api.vlaanderen.be/geolocation/v4/Location?lat={lat}&lon={lon}"
+#     try:
+#         response = requests.get(url, timeout=5)
+#         if response.status_code == 200:
+#             data = response.json()
+#             if 'LocationResult' in data and len(data['LocationResult']) > 0:
+#                 best_match = data['LocationResult'][0]
+#                 return str(best_match.get('Zipcode')), best_match.get('Municipality')
+#     except Exception as e:
+#         print(f"API fout voor lat {lat}, lon {lon}: {e}")
+#     return None, None
 
 # 3. Verrijkingslogica
 def verrijk_locatie(row, df_zip):
@@ -36,12 +36,12 @@ def verrijk_locatie(row, df_zip):
             plaats = z_row['Plaatsnaam']
             break
 
-    if not postcode or not plaats:
-        api_postcode, api_plaats = get_geopunt_data(lat, lon)
-        if api_postcode:
-            postcode = api_postcode
-            plaats = api_plaats
-        time.sleep(0.1)
+    # if not postcode or not plaats:
+    #     api_postcode, api_plaats = get_geopunt_data(lat, lon)
+    #     if api_postcode:
+    #         postcode = api_postcode
+    #         plaats = api_plaats
+    #     time.sleep(0.1)
 
     if postcode:
         match = df_zip[df_zip['Postcode'] == postcode]
@@ -75,5 +75,5 @@ gewenste_volgorde = [
 df_telpalen = df_telpalen[gewenste_volgorde]
 
 # 6. Resultaat opslaan (met komma als scheidingsteken zoals gevraagd)
-df_telpalen.to_csv('telpalen_verrijkt.csv', index=False, sep=',')
-print("Verwerking voltooid. Bestand opgeslagen als 'telpalen_verrijkt.csv'.")
+df_telpalen.to_csv('data/telpalen_loc.csv', index=False, sep=',')
+print("Verwerking voltooid. Bestand opgeslagen als 'telpalen_loc.csv'.")

@@ -5,7 +5,7 @@ import json
 from datetime import datetime, timedelta
 
 # csv met telpalen info 
-INPUT_CSV = 'data-ophalen-telpalen/lijst_telpalen.csv'
+INPUT_CSV = 'data/lijst_telpalen.csv'
 
 # Functie om data op te halen per jaar
 def haal_data_op_per_jaar(station_id, year):
@@ -160,7 +160,7 @@ def verwerk_telpaal(paal):
         return
 
     # Schrijf alle verzamelde data naar een CSV-bestand
-    bestandsnaam = f"telpalen/{station_name}_{station_id}.csv"
+    bestandsnaam = f"data-telpalen/{station_name}_{station_id}.csv"
     with open(bestandsnaam, 'w', newline='', encoding='utf-8') as f:
         writer = csv.writer(f)
         # Schrijf de header van het CSV-bestand
