@@ -1,7 +1,8 @@
-import re # For searching patterns inside the raw data
-import json #
-import csv # For writing data into csv files
+import re
+import json
+import csv
 import requests
+import os
 
 # This script extracts data from a raw Next.js file and converts it into a structured CSV format.
 def extract_nextjs_data(url, output_path):
@@ -52,6 +53,11 @@ def extract_nextjs_data(url, output_path):
         print("Error: Could not find any 'sites' data in the file.")
         return
 
+    # Create the directory if it does not exist safely
+    output_dir = os.path.dirname(output_path)
+    if output_dir:
+        os.makedirs(output_dir, exist_ok=True)
+
     # Define the headers for the CSV file
     headers = [
         "id", "customId", "name", "latitude", "longitude", 
@@ -67,7 +73,7 @@ def extract_nextjs_data(url, output_path):
             loc = site.get('location', {})
             dom = site.get('domain', {})
             
-            # Haal beschrijving op en verwijder HTML tags
+            # Extract description and remove HTML tags
             raw_desc = site.get('description') or ''
             clean_desc = re.sub(r'<[^>]+>', '', str(raw_desc))
             
@@ -82,7 +88,7 @@ def extract_nextjs_data(url, output_path):
                 site.get('directional', ''),
                 dom.get('id', ''),
                 dom.get('name', ''),
-                clean_desc  # <--- Hier wordt de opgeschoonde tekst toegevoegd
+                clean_desc 
             ]
             writer.writerow(row)
 
