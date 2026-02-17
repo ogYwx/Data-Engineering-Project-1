@@ -2,6 +2,7 @@ import csv
 import requests
 import re
 import json
+import os # <-- Toegevoegd voor mapbeheer
 from datetime import datetime, timedelta
 
 # csv met telpalen info 
@@ -159,8 +160,11 @@ def verwerk_telpaal(paal):
         print("  -> Geen data gevonden, er wordt geen CSV gemaakt.")
         return
 
-    # Schrijf alle verzamelde data naar een CSV-bestand
+    # <-- AUTOMATISCHE MAP AANMAAK -->
     bestandsnaam = f"data-telpalen/{station_name}_{station_id}.csv"
+    os.makedirs(os.path.dirname(bestandsnaam), exist_ok=True)
+
+    # Schrijf alle verzamelde data naar een CSV-bestand
     with open(bestandsnaam, 'w', newline='', encoding='utf-8') as f:
         writer = csv.writer(f)
         # Schrijf de header van het CSV-bestand
@@ -204,7 +208,7 @@ def main():
                 if row.get('id'): telpalen.append(row)
     # Als de csv niet bestaat printen we een foutmelding en stoppen we
     except FileNotFoundError:
-        print(f"Fout: Kan bestand '{INPUT_CSV}' niet vinden.")
+        print(f"Fout: Kan bestand '{INPUT_CSV}' niet vinden. Draai eerst het extractie script.")
         return
 
     # Loop door elke telpaal en verwerk deze
