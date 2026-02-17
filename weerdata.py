@@ -1,19 +1,24 @@
 import requests
+import os
 
 # Basis WFS endpoint
 base_url = "https://opendata.meteo.be/service/wfs"
 
-# Bestandsnamen die we willen opslaan
+# Map aanmaken (indien nog niet bestaat)
+data_folder = "data"
+os.makedirs(data_folder, exist_ok=True)
+
+# Bestandsnamen die we willen opslaan (in de map data)
 output_files = {
-    "aws_1day": "aws_1day.csv",
-    "aws_station": "aws_station.csv"
+    "aws_1day": os.path.join(data_folder, "aws_1day.csv"),
+    "aws_station": os.path.join(data_folder, "aws_station.csv")
 }
 
 def download_wfs_csv(layer_name, filename):
     """
     Download een laag van de WFS als CSV en sla het lokaal op.
     layer_name: de naam van de dataset (bijv. "aws_1day")
-    filename: naam van het CSV-bestand dat lokaal wordt opgeslagen
+    filename: volledig pad van het CSV-bestand
     """
     params = {
         "service": "WFS",
