@@ -8,8 +8,8 @@ df_zip = pd.read_excel('data/zipcodes_num_nl_2025.xls')
 
 # Postcodes opschonen
 df_zip['Postcode'] = pd.to_numeric(df_zip['Postcode'], errors='coerce').fillna(0).astype(int).astype(str)
-
-# API functie om postcode en gemeente op te halen op basis van coördinaten
+ 
+# API functie om postcode en gemeente op te halen op basis van coördinaten 
 def get_geopunt_data(lat, lon):
     url = f"https://geo.api.vlaanderen.be/geolocation/v4/Location?latlon={lat},{lon}"
     try:
