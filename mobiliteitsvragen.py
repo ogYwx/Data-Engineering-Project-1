@@ -3,127 +3,123 @@ import requests
 import json
 import time
 
-# 1. Configuratie
-INPUT_FILE = 'data/DEPI_HOGENT_mobiliteitsbevraging_2024.csv'
-JSON_FILE = 'data/DEPI_meta_dict_HOGENT_mobiliteitsbevraging_2024.json'
-OUTPUT_FILE = 'data/DWH_HOGENT_mobiliteit.csv'
+# Bestanden
+input_file = 'data/DEPI_HOGENT_mobiliteitsbevraging_2024.csv'
+json_file = 'data/DEPI_meta_dict_HOGENT_mobiliteitsbevraging_2024.json'
+output_file = 'data/DWH_HOGENT_mobiliteit.csv'
 
-GEWENSTE_KOLOMMEN = [
-    'RecordedDate', 'ResponseId', 'LocationLongitude', 'LocationLatitude', 
-    'werkplek', 'pendeltijd', 'pendelafstand', 'vervoermiddel',
-    'fiets_', 'freq_bromfiets', 'auto__', 'auto_traject', 'OV__',
-    'Finished', 'functie', 'werk__', 'thuiswerk'
-]
+kolommen = ['RecordedDate', 'ResponseId', 'LocationLongitude', 'LocationLatitude', 'werkplek', 'pendeltijd', 'pendelafstand', 'vervoermiddel', 'fiets_', 'freq_bromfiets', 'auto__', 'auto_traject', 'OV__', 'Finished', 'functie', 'werk__', 'thuiswerk']
 
-NIEUWE_KOLOMNAMEN = {
-    'RecordedDate': 'RecordDate',
-    'ResponseId': 'ResponseId',
-    'LocationLongitude': 'Longitude',
-    'LocationLatitude': 'Latitude',
-    'werkplek': 'werkplek', 
-    'pendeltijd': 'Pendeltijd',
-    'pendelafstand': 'Pendelafstand',
-    'vervoermiddel': 'Vervoermiddel',
-    'fiets_': 'fiets_',
-    'freq_bromfiets': 'freq_bromfiets',
-    'auto__': 'auto__',
-    'auto_traject': 'auto_traject',
-    'OV__': 'OV__',
-    'Finished': 'Finished',
-    'functie': 'functie',
-    'werk__': 'werk__',
-    'thuiswerk': 'thuiswerk',
-    'Postcode': 'Postcode',
-    'Gemeente': 'Gemeente',
-    'Provincie': 'Provincie'
+# Vertaalwoordenboek
+PROVINCIES_NL = {
+    "East Flanders": "Oost-Vlaanderen",
+    "West Flanders": "West-Vlaanderen",
+    "Flemish Brabant": "Vlaams-Brabant",
+    "Walloon Brabant": "Waals-Brabant",
+    "Antwerp": "Antwerpen",
+    "Brussels-Capital Region": "Brussel",
+    "Brussels": "Brussel",
+    "Hainaut": "Henegouwen",
+    "Liège": "Luik",
+    "Liege": "Luik",
+    "Namur": "Namen",
+    "Luxembourg": "Luxemburg",
+    "Limburg": "Limburg"
 }
 
-# functie om coördinaten te corrigeren (omdat er soms komma's in staan of ze verkeerd geschaald zijn)
-def correct_lat(val):
-    if pd.isna(val) or val == '': return None
+def fix_lat(val):
     try:
-        val = float(str(val).replace(',', '.'))
-        while val > 90:
-            val /= 10.0
-        return val
-    except:
-        return None
+        v = float(str(val).replace(',', '.'))
+        while v > 90: v = v / 10
+        return v
+    except: return None
 
-def correct_lon(val):
-    if pd.isna(val) or val == '': return None
+def fix_lon(val):
     try:
-        val = float(str(val).replace(',', '.'))
-        while val > 10:
-            val /= 10.0
-        return val
-    except:
-        return None
-    
-# functie om locatiegegevens op te halen via de API (postcode, gemeente, provincie)
-def get_location_data(lat, lon):
+        v = float(str(val).replace(',', '.'))
+        while v > 10: v = v / 10
+        return v
+    except: return None
+
+def get_locatie(lat, lon):
     if pd.isna(lat) or pd.isna(lon):
-        return (None, None, None)
-    
+        return None, None, None
     try:
-        url = f"https://geo.api.vlaanderen.be/geolocation/v4/Location?latlon={lat},{lon}"
-        response = requests.get(url, timeout=3)
+        url = f"https://nominatim.openstreetmap.org/reverse?format=json&lat={lat}&lon={lon}"
+        headers = {'User-Agent': 'HogentStudentProject/1.0'} # Verplicht door API anders word je geblokkeerd
+        r = requests.get(url, headers=headers, timeout=5) 
+        adres = r.json().get('address', {})
         
-        if response.status_code == 200:
-            data = response.json()
-            if 'LocationResult' in data and len(data['LocationResult']) > 0:
-                resultaat = data['LocationResult'][0]
-                return (resultaat.get('Zipcode'), resultaat.get('Municipality'), resultaat.get('Province'))
-                
+        pc = adres.get('postcode')
+        gem = adres.get('city') or adres.get('town') or adres.get('village')
+        prov_eng = adres.get('state')
+        
+        # Vertaal naar NL, of behoud origineel als hij niet in de lijst staat
+        prov_nl = PROVINCIES_NL.get(prov_eng, prov_eng) if prov_eng else None
+        
+        return pc, gem, prov_nl
     except:
-        pass # Geen print bij fouten
-        
-    return (None, None, None)
+        return None, None, None
 
+print("Script Gestart")
 
-print("Script gestart...")
+df = pd.read_csv(input_file, sep=';', encoding='latin1', decimal=',')
 
-# Data Inlezen
-df = pd.read_csv(INPUT_FILE, sep=';', encoding='latin1', decimal=',')
-
-# data inlezen
 try:
-    with open(JSON_FILE, 'r', encoding='utf-8') as f:
+    with open(json_file, 'r', encoding='utf-8') as f:
         meta = json.load(f)
-except FileNotFoundError:
+except:
     meta = {}
 
-# Kolommen filteren
-kolommen_in_df = [c for c in GEWENSTE_KOLOMMEN if c in df.columns]
-df = df[kolommen_in_df]
+df = df[[c for c in kolommen if c in df.columns]]
+df['LocationLatitude'] = df['LocationLatitude'].apply(fix_lat)
+df['LocationLongitude'] = df['LocationLongitude'].apply(fix_lon)
 
-# Coördinaten corrigeren
-if 'LocationLatitude' in df.columns:
-    df['LocationLatitude'] = df['LocationLatitude'].apply(correct_lat)
-if 'LocationLongitude' in df.columns:
-    df['LocationLongitude'] = df['LocationLongitude'].apply(correct_lon)
+# Codes vertalen naar labels waar mogelijk bv: 1 = fiets, 2 = bromfiets...
+for col in df.columns:
+    if col in meta.get('variable_to_label', {}):
+        lab = meta['variable_to_label'][col]
+        if lab in meta.get('value_labels', {}):
+            mapping = {float(k): v for k, v in meta['value_labels'][lab].items() if str(k).replace('.','',1).isdigit()}
+            df[col] = df[col].map(mapping).fillna(df[col])
 
-# Codes vertalen
-if 'variable_to_label' in meta and 'value_labels' in meta:
-    for col in df.columns:
-        if col in meta['variable_to_label']:
-            label_id = meta['variable_to_label'][col]
-            if label_id in meta['value_labels']:
-                mapping = meta['value_labels'][label_id]
-                mapping_float = {float(k): v for k, v in mapping.items() if str(k).replace('.','',1).isdigit()}
-                df[col] = df[col].map(mapping_float).fillna(df[col])
 
-# API Verrijking
-if 'LocationLatitude' in df.columns and 'LocationLongitude' in df.columns:
-    resultaten = []
+# API Verrijking met Status Updates
+locatie_cache = {}
+postcodes, gemeentes, provincies = [], [], []
+totaal = len(df)
+
+print(f"Start verwerking van {totaal} rijen...")
+
+for i, (index, row) in enumerate(df.iterrows(), 1):
+    lat, lon = row.get('LocationLatitude'), row.get('LocationLongitude')
+    coord = (lat, lon)
     
-    for lat, lon in zip(df['LocationLatitude'], df['LocationLongitude']):
-        res = get_location_data(lat, lon)
-        resultaten.append(res)
-            
-    df[['Postcode', 'Gemeente', 'Provincie']] = pd.DataFrame(resultaten, index=df.index)
+    status = ""
+    if pd.isna(lat) or pd.isna(lon):
+        res = (None, None, None)
+        status = "Overgeslagen (geen coördinaten)"
+    elif coord in locatie_cache:
+        res = locatie_cache[coord]
+        status = "Uit cache gehaald"
+    else:
+        res = get_locatie(lat, lon)
+        locatie_cache[coord] = res
+        status = "Opgehaald via API"
+        time.sleep(1.1) 
+    
+    postcodes.append(res[0])
+    gemeentes.append(res[1])
+    provincies.append(res[2])
+    
+    # Toon voortgang
+    print(f"Rij {i}/{totaal}: {status}")
 
-# Opslaan
-df.rename(columns=NIEUWE_KOLOMNAMEN, inplace=True)
-df.to_csv(OUTPUT_FILE, sep=';', index=False)
+df['Postcode'] = postcodes
+df['Gemeente'] = gemeentes
+df['Provincie'] = provincies
 
-print(f"Verwerking voltooid. Opgeslagen als {OUTPUT_FILE}")
+df.rename(columns={'RecordedDate': 'RecordDate', 'LocationLongitude': 'Longitude', 'LocationLatitude': 'Latitude'}, inplace=True)
+df.to_csv(output_file, sep=';', index=False)
+
+print(f"\n Done! Resultaat staat in: {output_file}")
