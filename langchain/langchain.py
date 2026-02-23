@@ -1,7 +1,6 @@
 from pathlib import Path
 from langchain_groq import ChatGroq
 from mail_puller import collect_json
-from gmail_API.gmailAPI
 
 folder = Path("langchain")
 folder.mkdir(exist_ok=True)
