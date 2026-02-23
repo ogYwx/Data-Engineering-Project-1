@@ -2,7 +2,7 @@ import csv
 import requests
 import re
 import json
-import os # <-- Toegevoegd voor mapbeheer
+import os 
 from datetime import datetime, timedelta
 
 # csv met telpalen info 
@@ -19,7 +19,7 @@ def haal_data_op_per_jaar(station_id, year):
         if response.status_code != 200:
             return None, [] 
         
-        # verander de \ met "
+        # verander de \ met " 
         html_text = response.text.replace('\\"', '"')
         
         # 1. Telgegevens 
@@ -33,7 +33,7 @@ def haal_data_op_per_jaar(station_id, year):
         dir_matches = re.findall(r'"direction":"(in|out)","data":(\[.*?\]),"directionName":"([^"]+)"', html_text)
         # als er geen matches zijn
         if not dir_matches:
-            # Fallback voor oude datastructuur
+            # Fallback voor andere structuur
             old_matches = re.findall(r'"data":(\[.*?\]),"direction":"(in|out)","directionName":"([^"]+)"', html_text)
             # Herstructureer de matches zodat ze consistent zijn met de nieuwe structuur
             dir_matches = [(d, data, name) for data, d, name in old_matches]
@@ -67,18 +67,19 @@ def parse_date(date_val, year):
                 # bij ongeldig getal, return None
                 return None
 
+
     # zet om naar string en controleer of het al in het formaat YYYY-MM-DD is
     date_str = str(date_val).split('T')[0]
     # Als het al in het juiste formaat is, return het direct 
     if re.match(r'^\d{4}-\d{2}-\d{2}$', date_str):
         return date_str
     
-    # Als het een getal is dat mogelijk een dagnummer is, probeer het te parsen
+    # Als het een getal is dat mogelijk een dagnummer is, probeer het te parsen naar een datum, anders return None
     return parse_date(int(date_str), year) if date_str.isdigit() else None
 
 
 def extract_counts(record):
-    """Haalt de tellingen correct uit de JSON-structuur."""
+
     traffic_data = record.get('traffic', {})
     # Controleren of traffic data een dict is en of 'counts' erin zit, anders terugvallen op de oude structuur
     if isinstance(traffic_data, dict) and 'counts' in traffic_data:
@@ -87,6 +88,7 @@ def extract_counts(record):
     return int(float(record.get('counts', 0)))
 
 
+# Functie om locatiegegevens op te halen via de Geopunt API
 def verwerk_telpaal(paal):
     # Haal de station_id en station_name op, waarbij we ongewenste tekens in de naam vervangen
     station_id = paal['id']
@@ -97,9 +99,9 @@ def verwerk_telpaal(paal):
     if paal.get('firstData') and str(paal['firstData']).startswith('20'):
         start_jaar = max(2017, int(paal['firstData'][:4]))
             
-
     huidig_jaar = datetime.now().year
     dag_data = {}
+
     # Globale variabelen om de richtingnamen op te slaan 
     # zodat we ze kunnen gebruiken als er slechts 1 richting is of als er ontbrekende data is
     global_in_name, global_out_name = '', ''
@@ -113,13 +115,13 @@ def verwerk_telpaal(paal):
         # Verwerk eerst de algemene Telgegevens (Totaal)
         if totaal_data:
             for record in totaal_data:
-                # Probeer de datum eruit te halen uit verschillende mogelijke velden
+
+                # Probeer de datum eruit te halen uit verschillende mogelijke velden 
                 raw_date = record.get('timestamp', record.get('date', record.get('timePeriod', '')))
                 # datum naar correcte formaat omzetten
                 date_val = parse_date(raw_date, year)
                 # Als we geen geldige datum kunnen extraheren, slaan we deze record over
                 if not date_val: continue
-                
                 # maak nieuw dagrecord aan als deze nog niet bestaat
                 if date_val not in dag_data:
                     dag_data[date_val] = {'in_counts': '', 'out_counts': '', 'in_name': '', 'out_name': '', 'totaal': 0}

@@ -4,7 +4,7 @@ import csv
 import requests
 import os
 
-# This script extracts data from a raw Next.js file and converts it into a structured CSV format.
+# This script fetches data from a html that contains a JSON structure and saves the relevant information into a csv
 def extract_nextjs_data(url, output_path):
     response = requests.get(url)
     content = response.text
@@ -20,6 +20,7 @@ def extract_nextjs_data(url, output_path):
     # Take every match and try to parse it as JSON
     for match in matches:
         try:
+            # Convert match to JSON 
             chunk = json.loads(match)
             if len(chunk) >= 2 and isinstance(chunk[1], str):
                 raw_str = chunk[1]
@@ -30,12 +31,14 @@ def extract_nextjs_data(url, output_path):
                         full_json_tree.append(parsed_fragment)
                     except json.JSONDecodeError:
                         continue
+                # except JSONDecodeError: continue to next match if this one fails
         except json.JSONDecodeError:
             continue
 
     # Search full_json_tree for the "sites" key and extract its value
     extracted_sites = []
 
+    # Recursive function to traverse the JSON tree and find all "sites" keys
     def find_key(data, target_key):
         if isinstance(data, dict):
             for key, value in data.items():
@@ -94,5 +97,5 @@ def extract_nextjs_data(url, output_path):
 
     print(f"Done! Data saved to: {output_path}")
 
-# Run the function
+# Run the function   link voor de website met data           output pad voor csv
 extract_nextjs_data('https://fietsflow.eco-counter.com/', 'data/lijst_telpalen.csv')

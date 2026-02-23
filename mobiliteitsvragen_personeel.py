@@ -8,6 +8,7 @@ input_file = 'data/DEPI_HOGENT_mobiliteitsbevraging_2024.csv'
 json_file = 'data/DEPI_meta_dict_HOGENT_mobiliteitsbevraging_2024.json'
 output_file = 'data/DWH_HOGENT_mobiliteit.csv'
 
+# Definitie van de te behouden kolommen en vertaalwoordenboek voor provincies uit de input data
 kolommen = ['RecordedDate', 'ResponseId', 'LocationLongitude', 'LocationLatitude', 'werkplek', 'pendeltijd', 'pendelafstand', 'vervoermiddel', 'fiets_', 'freq_bromfiets', 'auto__', 'auto_traject', 'OV__', 'Finished', 'functie', 'werk__', 'thuiswerk']
 
 # Vertaalwoordenboek
@@ -27,6 +28,7 @@ PROVINCIES_NL = {
     "Limburg": "Limburg"
 }
 
+# Functies voor het opschonen van coördinaten en het ophalen van locatiegegevens via de API
 def fix_lat(val):
     try:
         v = float(str(val).replace(',', '.'))
@@ -42,11 +44,12 @@ def fix_lon(val):
     except: return None
 
 def get_locatie(lat, lon):
-    if pd.isna(lat) or pd.isna(lon):
+    # Als er geen coördinaten zijn, kunnen we niets ophalen
+    if pd.isna(lat) or pd.isna(lon): 
         return None, None, None
     try:
         url = f"https://nominatim.openstreetmap.org/reverse?format=json&lat={lat}&lon={lon}"
-        headers = {'User-Agent': 'HogentStudentProject/1.0'} # Verplicht door API anders word je geblokkeerd
+        headers = {'User-Agent': 'HogentStudentProject/1.0'} # Verplicht door API anders kan op blok
         r = requests.get(url, headers=headers, timeout=5) 
         adres = r.json().get('address', {})
         
@@ -63,17 +66,22 @@ def get_locatie(lat, lon):
 
 print("Script Gestart")
 
+
 df = pd.read_csv(input_file, sep=';', encoding='latin1', decimal=',')
+
 
 try:
     with open(json_file, 'r', encoding='utf-8') as f:
+        # Naar python dict 
         meta = json.load(f)
 except:
     meta = {}
 
+
 df = df[[c for c in kolommen if c in df.columns]]
 df['LocationLatitude'] = df['LocationLatitude'].apply(fix_lat)
 df['LocationLongitude'] = df['LocationLongitude'].apply(fix_lon)
+ 
 
 # Codes vertalen naar labels waar mogelijk bv: 1 = fiets, 2 = bromfiets...
 for col in df.columns:
@@ -91,6 +99,7 @@ totaal = len(df)
 
 print(f"Start verwerking van {totaal} rijen...")
 
+# Itereren over elke rij en locatiegegevens ophalen
 for i, (index, row) in enumerate(df.iterrows(), 1):
     lat, lon = row.get('LocationLatitude'), row.get('LocationLongitude')
     coord = (lat, lon)
@@ -108,6 +117,7 @@ for i, (index, row) in enumerate(df.iterrows(), 1):
         status = "Opgehaald via API"
         time.sleep(1.1) 
     
+    # 
     postcodes.append(res[0])
     gemeentes.append(res[1])
     provincies.append(res[2])
