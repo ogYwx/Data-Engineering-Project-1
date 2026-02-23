@@ -28,8 +28,41 @@ def get_header(headers, name):
             return h['value']
     return ""
 
+def extract_body(payload):
+    """Extract plain text body from Gmail message payload."""
+    
+    # Case 1: Body directly in payload
+    if 'data' in payload.get('body', {}):
+        data = payload['body']['data']
+        return base64.urlsafe_b64decode(data).decode('utf-8', errors='ignore')
+    
+    # Case 2: Multipart message
+    if 'parts' in payload:
+        for part in payload['parts']:
+            mime_type = part.get('mimeType', '')
+            
+            # Prefer plain text
+            if mime_type == 'text/plain':
+                data = part['body'].get('data')
+                if data:
+                    return base64.urlsafe_b64decode(data).decode('utf-8', errors='ignore')
+            
+            # Fallback to HTML if no plain text
+            if mime_type == 'text/html':
+                data = part['body'].get('data')
+                if data:
+                    return base64.urlsafe_b64decode(data).decode('utf-8', errors='ignore')
+            
+            # Recursive search (nested parts)
+            if 'parts' in part:
+                result = extract_body(part)
+                if result:
+                    return result
+    
+    return ""
+
 def fetch_emails(service, max_results=50):
-    results = service.users().messages().list(userId='me',maxResults=max_results).execute()
+    results = service.users().messages().list(userId='me', maxResults=max_results).execute()
 
     messages = results.get('messages', [])
     email_data = []
@@ -38,11 +71,12 @@ def fetch_emails(service, max_results=50):
         msg_detail = service.users().messages().get(
             userId='me',
             id=msg['id'],
-            format='metadata',
-            metadataHeaders=['Subject', 'From', 'Date']
+            format='full'
         ).execute()
 
-        headers = msg_detail['payload']['headers']
+        payload = msg_detail['payload']
+        headers = payload['headers']
+        body = extract_body(payload)
 
         email_data.append({
             'id': msg['id'],
@@ -50,7 +84,7 @@ def fetch_emails(service, max_results=50):
             'subject': get_header(headers, 'Subject'),
             'from': get_header(headers, 'From'),
             'date': get_header(headers, 'Date'),
-            'snippet': msg_detail.get('snippet', '')
+            'body': body
         })
 
     return email_data
