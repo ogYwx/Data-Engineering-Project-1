@@ -3,5 +3,5 @@
 *.xlsx
 data-telpalen/
 data/
-gmail_API/mails_JSON/
-gmail_API/mails_CSV/
+gmail_API/mails_JSON/*
+gmail_API/mails_CSV/*

@@ -91,8 +91,8 @@ def fetch_emails(service, max_results=50):
 
 def save_data(data):
     df = pd.DataFrame(data)
-    df.to_csv(folder / 'mails (CSV)/emails.csv', index=False)
-    df.to_json(folder / 'mails (JSON)/emails.json', orient='records', indent=2)
+    df.to_csv(folder / 'mails_CSV/emails.csv', index=False)
+    df.to_json(folder / 'mails_JSON/emails.json', orient='records', indent=2)
 
 def main():
     creds = authenticate()
