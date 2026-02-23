@@ -18,9 +18,10 @@ def mail_naar_gestructureerde_csv():
         print("Geen mails beschikbaar. Run het bestand gmail_API/gmailAPI.py")
     else:
         for mail in mails:
+            mail = mail[0]
             question = "Is deze mail een aanvraag voor een fietsvergoedering? Antwoord met 'Y' of 'N'"
             response = model.invoke(f"{question}\n{mail}")
-            output_file = folder / f"output/{mail["date"].replace(' ', '_').replace(',', '').replace(':', '').replace('+', '')}.csv"
+            output_file = folder / f"output/{mail["date"].replace(' ', '_').replace(',', '').replace(':', '')}.csv"
 
     #        if response.content == 'Y':
     #            question = "Bevat deze inhoud echter correcte data (bijvoorbeeld: is de datum mogelijk)? Je mag de datum bij 'Periode' negeren. Antwoord met 'Y' of 'N'. Als het 'N' is, geef ook waarom."

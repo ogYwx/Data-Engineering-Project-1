@@ -8,7 +8,7 @@ from googleapiclient.discovery import build
 
 SCOPES = ['https://www.googleapis.com/auth/gmail.readonly'] # moet alleen mails kunnen lezen
 
-folder = Path("gmail API")
+folder = Path("gmail_API")
 credentials = folder / "credentials.json"
 
 def authenticate():
@@ -29,25 +29,23 @@ def get_header(headers, name):
     return ""
 
 def extract_body(payload):
-    """Extract plain text body from Gmail message payload."""
-    
-    # Case 1: Body directly in payload
+    # Case 1: body in de payload
     if 'data' in payload.get('body', {}):
         data = payload['body']['data']
         return base64.urlsafe_b64decode(data).decode('utf-8', errors='ignore')
     
-    # Case 2: Multipart message
+    # Case 2: payload is een multi-part message
     if 'parts' in payload:
         for part in payload['parts']:
             mime_type = part.get('mimeType', '')
             
-            # Prefer plain text
+            # Verkies plain text
             if mime_type == 'text/plain':
                 data = part['body'].get('data')
                 if data:
                     return base64.urlsafe_b64decode(data).decode('utf-8', errors='ignore')
             
-            # Fallback to HTML if no plain text
+            # Fallback naar HTML als het geen plain text is
             if mime_type == 'text/html':
                 data = part['body'].get('data')
                 if data:
@@ -78,28 +76,31 @@ def fetch_emails(service, max_results=50):
         headers = payload['headers']
         body = extract_body(payload)
 
-        email_data.append({
+        email_data.append([{
             'id': msg['id'],
             'threadId': msg_detail['threadId'],
             'subject': get_header(headers, 'Subject'),
             'from': get_header(headers, 'From'),
             'date': get_header(headers, 'Date'),
             'body': body
-        })
+        }])
 
     return email_data
 
 def save_data(data):
-    df = pd.DataFrame(data)
-    df.to_csv(folder / 'mails_CSV/emails.csv', index=False)
-    df.to_json(folder / 'mails_JSON/emails.json', orient='records', indent=2)
+    for mail in data:
+        df = pd.DataFrame(mail)
+        filename = mail[0]["date"].replace(' ', '_').replace(',', '').replace(':', '')
+        df.to_csv(folder / f'mails_CSV/{filename}.csv', index=False)
+        df.to_json(folder / f'mails_JSON/{filename}.json', orient='records', indent=2)
 
 def main():
     creds = authenticate()
     service = build('gmail', 'v1', credentials=creds)
 
     emails = fetch_emails(service, max_results=100)
-    save_data(emails)
+    for email in emails:
+        save_data(emails)
 
     print(f"Successvol {len(emails)} emails in CSV en JSON opgeslagen!")
 
