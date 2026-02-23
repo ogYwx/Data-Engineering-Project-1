@@ -5,5 +5,5 @@ data-telpalen/
 data/
 gmail_API/mails_JSON/*
 gmail_API/mails_CSV/*
-langchain/__PYCACHE__/
+langchain/__pycache__/
 langchain/output/

@@ -42,12 +42,16 @@ def mail_naar_gestructureerde_csv():
     #        print('-')
 
             if response.content == 'Y':
-                question = "Structureer deze inhoud naar een CSV (geef alleen de CSV als antwoord) met als headers:"
+                question = "Structureer deze inhoud naar een CSV (geef alleen de CSV als antwoord als de inhoud data bevat dat in de CSV kan, zoniet antwoord 'N') met als headers:"
                 headers = "PersoneelsID, Vertrekplaats, Afstand, Periode, Datum, Rit type, Totaal enkele, Totaal heen-en-terug, Bedrag, Gekozen entiteit"
                 response = model.invoke(f"{question}\n{headers}\n\nInhoud:\n{mail["body"]}")
-                with open(output_file, 'w') as f:
-                    f.write(f"{response.content.replace('"', '')}")
-                print(f"{output_file} succesvol aangemaakt.")
+                if response.content != 'N':
+                    with open(output_file, 'w') as f:
+                        f.write(f"{response.content.replace('"', '')}")
+                    print(f"{output_file} succesvol aangemaakt.")
+                else:
+                    print('Mail bevat niet genoeg info voor een CSV.')
+                    print(f"GROQ response: {response.content}")
             else:
                 print('Mail heeft geen betrokking tot een aanvraag voor een fietsvergoeding.')
                 print(f"GROQ response: {response.content}")
