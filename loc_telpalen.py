@@ -2,11 +2,11 @@ import pandas as pd
 import requests
 import time
 
-# 1. Bestanden inladen
+# 1. Bestanden inladen die nodig zijn voor de verwerking van de telpalen data
 df_telpalen = pd.read_csv('data/lijst_telpalen.csv', sep=';')
 df_zip = pd.read_excel('data/zipcodes_num_nl_2025.xls')
 
-# Postcodes opschonen
+# Postcodes opschonen , errors='coerce' zorgt ervoor dat niet-numerieke waarden worden omgezet naar NaN en opvullen met 0
 df_zip['Postcode'] = pd.to_numeric(df_zip['Postcode'], errors='coerce').fillna(0).astype(int).astype(str)
  
 # API functie om postcode en gemeente op te halen op basis van coördinaten 
@@ -16,14 +16,16 @@ def get_geopunt_data(lat, lon):
         response = requests.get(url, timeout=5)
         if response.status_code == 200:
             data = response.json()
+            # controleren of er een resultaat is 
             if 'LocationResult' in data and len(data['LocationResult']) > 0:
+                # Het beste resultaat nemen (meestal de eerste in de lijst) 
                 best_match = data['LocationResult'][0]
                 return str(best_match.get('Zipcode')), best_match.get('Municipality')
     except Exception as e:
-        pass # Geen print meer nodig bij falen, we hebben Plan B
+        pass
     return None, None   
 
-# Locatie aanvullen via API of tekstherkenning als fallback
+# Locatie aanvullen via API of tekstherkenning als fallback 
 def verrijk_locatie(row, df_zip):
     naam = str(row['name'])
     lat, lon = row['latitude'], row['longitude']
@@ -40,8 +42,7 @@ def verrijk_locatie(row, df_zip):
         postcode = api_postcode
         plaats = api_plaats
     else:
-        # Tekstherkenning als fallback als API mislukt kan minder nauwkeurig zijn, maar is beter dan niets 
-        # elke rij itereren en controleren of de plaatsnaam in de naam van het telpaal voorkomt
+        # Tekstherkenning als fallback als API mislukt 
         for _, z_row in df_zip.iterrows():
             if pd.notna(z_row['Plaatsnaam']) and z_row['Plaatsnaam'] in naam:
                 postcode = z_row['Postcode']
@@ -54,7 +55,7 @@ def verrijk_locatie(row, df_zip):
         if not match.empty:
             # De eerste eruit halen -> iloc[0]
             m = match.iloc[0]
-            # retourneerd postcode , plaats ,hoofdgemeente en provincie 
+            # retourneerd postcode , plaats ,hoofdgemeente en provincie als pandas series zodat deze direct in de dataframe kan worden toegevoegd
             return pd.Series([postcode, plaats, m['Hoofdgemeente'], m['Provincie']])
 
     return pd.Series([None, None, None, None])
