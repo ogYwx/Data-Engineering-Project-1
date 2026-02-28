@@ -14,7 +14,7 @@ os.makedirs(data_folder, exist_ok=True)
 output_files = {
     "aws_1day": os.path.join(data_folder, "aws_1day.csv"),
     "aws_station": os.path.join(data_folder, "aws_station.csv")
-}
+} 
 
 def download_wfs_csv(layer_name, filename):
     """Download CSV via WFS"""
