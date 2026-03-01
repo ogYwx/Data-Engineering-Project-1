@@ -1,13 +1,9 @@
+import pandas as pd
+import glob
+import os
+
 def get_engine():
     # Code to create and return a SQLAlchemy engine
-    pass
-
-def fill_DimDate(engine):
-    # Code to fill the DimDate table
-    pass
-
-def fill_DimTime(engine):
-    # Code to fill the DimTime table
     pass
 
 def fill_DimLocation(engine):
@@ -16,42 +12,224 @@ def fill_DimLocation(engine):
 
 def fill_DimTransportMode(engine):
     # Code to fill the DimTransportMode table
-    pass
+
+    bestand = "data/uitstoot_in_kg_CO2_per_km.csv"
+    if not os.path.exists(bestand):
+        print(f"Bestand niet gevonden: {bestand}")
+        return
+    
+    # bestand inlezen en kolom '0' wijzigen in 'uitstoot'
+    df = pd.read_csv(bestand, sep=';')
+    df = df.rename(columns={'0': 'uitstoot'})
+    
+    # Selecteer en hernoem kolommen naar database namen
+    df = df[['Transportmiddel', 'uitstoot']]
+    df = df.rename(columns={
+        'Transportmiddel': 'transport_mode_name',
+        'uitstoot': 'emission_of_co2_per_km'
+    })
+
+    # Voeg transport_mode_key toe (primary key)
+    df['transport_mode_key'] = range(1, len(df) + 1)
+
+    # Data in database steken
+    try:
+        df.to_sql('DimTransportMode', engine, if_exists='append', index=False)
+        print(f"Gelukt! {len(df)} transportmiddelen toegevoegd")
+    except Exception as e:
+        print(f"Fout bij wegschrijven: {e}")
 
 def fill_DimWeatherStation(engine):
     # Code to fill the DimWeatherStation table
-    pass
 
-def fill_FactMeteo(engine):
-    # Code to fill the FactMeteo table
-    pass
+    # Zoek het CSV bestand met weerstations
+    csv_files = glob.glob("data/aws_station.csv")
+    if not csv_files:
+        print("Geen weerstations CSV bestand gevonden")
+        return
+    
+    # Gebruik het meest recente bestand
+    bestand = max(csv_files, key=os.path.getctime)
+    print(f"Bestand gevonden: {os.path.basename(bestand)}")
+    
+    # Lees CSV in
+    df = pd.read_csv(bestand)
+    print(f"{len(df)} weerstations ingelezen")
+    kolommen = ['WeatherStationKey', 'Name', 'point', 'Latitude', 'Longitude', 'altitude']
+    
+    # Controleer welke kolommen bestaan
+    bestaande_kolommen = [k for k in kolommen if k in df.columns]
+    if not bestaande_kolommen:
+        print("Geen bruikbare kolommen gevonden!")
+        return
+    
+    df = df[bestaande_kolommen]
+    df = df.rename(columns={'altitude': 'Altitude', 'point': 'Point'})
+
+    # Data in database steken
+    try:
+        df.to_sql('DimWeatherStation', engine, if_exists='append', index=False)
+        print(f"Gelukt! {len(df)} weerstations toegevoegd")
+    except Exception as e:
+        print(f"Fout bij wegschrijven: {e}")
 
 def fill_DimDepartment(engine):
     # Code to fill the DimDepartment table
-    pass
+    
+    bestand = "data/20260209_Veerle_Depestele_Aantallen_per_Entiteit.xlsx"
+    if not os.path.exists(bestand):
+        print(f"Bestand niet gevonden: {bestand}")
+        return
+    
+    # lees bestand in
+    try:
+        df = pd.read_excel(bestand)
+        print(f"Excel ingelezen: {len(df)} rijen")
+        print(f"Kolommen: {list(df.columns)}")
+    except Exception as e:
+        print(f"Fout bij inlezen Excel: {e}")
+        return
+    
+    df_unique = df[['Entiteit']].drop_duplicates().reset_index(drop=True)
+    df_unique = df_unique.rename(columns={'Entiteit': 'entity'})
 
-def fill_FactDepartmentHeadCount(engine):
-    # Code to fill the FactDepartmentHeadCount table
-    pass
+    # Voeg departement_key toe
+    df_unique['departement_key'] = range(1, len(df_unique) + 1)
+    
+    # Data in database steken
+    try:
+        df_unique.to_sql('DimDepartement', engine, if_exists='append', index=False)
+        print(f"Gelukt! {len(df_unique)} departementen toegevoegd")
+    except Exception as e:
+        print(f"Fout bij wegschrijven: {e}")
 
 def fill_DimBlueBikeLocation(engine):
     # Code to fill the DimBlueBikeLocation table
+
+    # Zoek het CSV bestand met blue bike locaties
+    csv_files = glob.glob("data/bluebike_locations_*.csv")
+    if not csv_files:
+        print("Geen blue bike CSV bestand gevonden")
+        return
+    
+    # Gebruik het meest recente bestand
+    bestand = max(csv_files, key=os.path.getctime)
+    print(f"Bestand gevonden: {os.path.basename(bestand)}")
+    
+    # Lees CSV in
+    df = pd.read_csv(bestand)
+    print(f"{len(df)} blue bike locaties ingelezen")
+    kolommen = ['id','type','name','state','latitude','longitude',
+                'radius','zone','bikes_available','slug']
+    
+     # Haal DimLocation op uit database
+    df_location = pd.read_sql("SELECT location_key, latitude, longitude FROM DimLocation", engine)
+    print(f"{len(df_location)} locaties gevonden in DimLocation")
+    
+    # Voeg de location_key toe via een merge op basis van coordinaten
+    df_merged = df.merge(
+        df_location[['location_key', 'latitude', 'longitude']],
+        how='inner',
+        on=['latitude', 'longitude']
+    )
+    
+    print(f"{len(df_merged)} blue-bike locaties konden gekoppeld worden")
+    
+    # Maak de definitieve dataframe voor DimBlueBikeLocation
+    df_final = pd.DataFrame({
+        'blue_bikes_location_key': df_merged['id'],
+        'location_key': df_merged['location_key'],  # Deze komt uit DimLocation
+        'slot_type': 'blue-bike',
+        'location_name': df_merged['name'],
+        'location_description': df_merged['name']
+    })
+    
+    # Data in database steken
+    try:
+        df.to_sql('DimBlueBikeLocation', engine, if_exists='append', index=False)
+        print(f"Gelukt! {len(df)} blue bike locaties toegevoegd")
+    except Exception as e:
+        print(f"Fout bij wegschrijven: {e}")
+
+def fill_DimEmployee(engine):
+    # Code to fill the DimEmployee table
+
+    bestand = "data/fietsvergoeding_personeel_HOGENT_2024_2025.csv"
+    if not os.path.exists(bestand):
+        print(f"Bestand niet gevonden: {bestand}")
+        return
+    
+    # Lees CSV in
+    df = pd.read_csv(bestand, sep=';')
+    
+    # Selecteer en hernoem kolommen
+    df = df[['ID', 'Entiteit', 'Hoofdcampus']].rename(columns={
+        'ID': 'employee_key',
+        'Entiteit': 'entity',
+        'Hoofdcampus': 'head_campus'
+    })
+    
+    # Data in database steken
+    try:
+        df.to_sql('DimEmployee', engine, if_exists='append', index=False)
+        print(f"Gelukt! {len(df)} werknemers toegevoegd")
+    except Exception as e:
+        print(f"Fout bij wegschrijven: {e}")
+
+def fill_DimCountingPoint(engine):
+    # Code to fill the DimCountingPoint table
+
+    bestand = "data/telpalen_loc.csv"
+    
+    if not os.path.exists(bestand):
+        print(f"Bestand niet gevonden: {bestand}")
+        return
+    
+    df = pd.read_csv(bestand, sep=';')
+    
+    # Hernoem kolommen
+    df = df.rename(columns={
+        'counting_point_id': 'counting_point_key',
+        'counting_point_name': 'counting_point_name',
+        'first_data': 'first_data',
+        'postalcode': 'postal_code',
+    })
+    
+    # Voeg ontbrekende kolommen toe
+    df['direction_name'] = None
+    df['direction_name_in'] = None
+    df['direction_name_out'] = None
+    
+    # Selecteer juiste kolommen
+    kolommen = [
+        'counting_point_key', 'counting_point_name', 'latitude', 'longitude',
+        'first_data', 'granularity', 'directional', 'direction_name',
+        'direction_name_in', 'direction_name_out', 'domain_id', 'domain_name',
+        'description', 'postal_code', 'municipality', 'main_municipality', 'province'
+    ]
+    
+    df = df[[k for k in kolommen if k in df.columns]]
+    
+    try:
+        df.to_sql('DimCountingPoint', engine, if_exists='append', index=False)
+        print(f"Gelukt! {len(df)} telpalen toegevoegd")
+    except Exception as e:
+        print(f"Fout bij wegschrijven: {e}")
+
+def fill_FactDepartmentHeadCount(engine):
+    # Code to fill the FactDepartmentHeadCount table
     pass
 
 def fill_FactBlueBikeCounts(engine):
     # Code to fill the FactBlueBikeCounts table
     pass
 
-def fill_DimEmployee(engine):
-    # Code to fill the DimEmployee table
+def fill_FactMeteo(engine):
+    # Code to fill the FactMeteo table
     pass
 
 def fill_FactBikeKilometersEmployee(engine):
     # Code to fill the FactBikeKilometersEmployee table
-    pass
-
-def fill_DimCountingPoint(engine):
-    # Code to fill the DimCountingPoint table
     pass
 
 def fill_FactCountings(engine):
