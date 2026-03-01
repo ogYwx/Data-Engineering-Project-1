@@ -1,11 +1,16 @@
 *.csv
 *.xls
 *.xlsx
+
 data-telpalen/
 data/
+
 gmail_API/mails_JSON/*
 gmail_API/mails_CSV/*
+gmail_API/token.json
+
 langchain/__pycache__/
 langchain/output/
+
 .json
 myenv/

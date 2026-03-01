@@ -1,9 +1,31 @@
 import pandas as pd
 import glob
 import os
+from sqlalchemy import create_engine
 
 def get_engine():
     # Code to create and return a SQLAlchemy engine
+    connection_string = (
+        ""
+    )
+    return create_engine(connection_string, fast_executemany=True)
+
+def fill_DimDate(engine):
+    with open('DWH/Transact_DimDate.sql', 'r') as file:
+        sql_queries = file.read()
+
+    queries = sql_queries.split(';')
+
+    for query in queries:
+        try:
+            if query.strip() != '':
+                cursor.execute(query)
+                conn.commit()
+                print("Query executed successfully!")
+        except Exception as e:
+            print("Error executing query:", str(e))
+
+def fill_DimTime(engine):
     pass
 
 def fill_DimLocation(engine):

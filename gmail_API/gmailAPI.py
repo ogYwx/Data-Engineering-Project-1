@@ -13,8 +13,8 @@ credentials = folder / "credentials.json"
 
 def authenticate():
     creds = None
-    if os.path.exists('token.json'):
-        creds = Credentials.from_authorized_user_file('token.json', SCOPES) # zodat je niet de hele tijd manueel in moet loggen
+    if os.path.exists(folder / 'token.json'):
+        creds = Credentials.from_authorized_user_file( folder / 'token.json', SCOPES) # zodat je niet de hele tijd manueel in moet loggen
     else:
         flow = InstalledAppFlow.from_client_secrets_file(credentials, SCOPES)
         creds = flow.run_local_server(port=0)
