@@ -1,7 +1,7 @@
 import pandas as pd
 
 # 1. Lees het Excel-bestand in 
-df = pd.read_excel('data/Registratie_vervoermiddel_studenten_DEPI(1-98).xlsx')
+df = pd.read_excel('data/Registratie_vervoermiddel_studenten_DEPI(1-140).xlsx')
 
 # 2. Definieer de exacte kolommen uit de opdracht
 verwachte_kolommen = [
