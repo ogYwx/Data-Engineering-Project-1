@@ -57,7 +57,9 @@ for _, bluebike in bluebike_df.iterrows():
                 'bluebike_naam': bluebike['name'],
                 'bluebike_lat': bluebike['latitude'],
                 'bluebike_lon': bluebike['longitude'],
-                'bluebike_bikes': bluebike['bikes_available'],
+                'e_bikes_available': bluebike['e_bikes_available'],
+                'blue_bikes_available': bluebike['blue_bikes_available'],
+                'total_blue_bikes_available': bluebike['total_bikes_available'],
                 # NMBS gegevens
                 'station_id': station['id'],
                 'station_naam': station['name'],

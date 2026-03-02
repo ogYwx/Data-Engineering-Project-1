@@ -31,6 +31,8 @@ def fill_DimTime(engine):
 
 def fill_DimLocation(engine):
     # Code to fill the DimLocation table
+
+    bestand = ""
     pass
 
 def fill_DimTransportMode(engine):
@@ -113,6 +115,7 @@ def fill_DimDepartment(engine):
         print(f"Fout bij inlezen Excel: {e}")
         return
     
+    df = df.drop(['aantal'], axis = 1)
     df_unique = df[['Entiteit']].drop_duplicates().reset_index(drop=True)
     df_unique = df_unique.rename(columns={'Entiteit': 'entity'})
 
@@ -241,7 +244,28 @@ def fill_DimCountingPoint(engine):
 
 def fill_FactDepartmentHeadCount(engine):
     # Code to fill the FactDepartmentHeadCount table
-    pass
+
+    bestand = 'data/20260209_Veerle_Depestele_Aantallen_per_Entiteit'
+    if not os.path.exists(bestand):
+        print(f"Bestand niet gevonden: {bestand}")
+        return
+    
+    df = pd.read_csv(bestand, sep=';')
+    df_departement = pd.read_sql("SELECT departement_key, entity FROM DimDepartement", engine)
+    df_date = pd.read_sql("SELECT date_key, month, year FROM DimDate", engine)
+
+    df = df.merge(df_departement, how='inner', left_on="Entiteit", right_on="entity")
+    df = df.merge(df_date, how='inner', left_on=['JAAR', 'MAAND'],
+                  right_on=['year', 'month',])
+
+    df = df.drop(['JAAR', 'MAAND', 'Entiteit', 'entity', 'year', 'month'], axis=1)
+    df = df.rename(columns={'aantal': 'count'})
+
+    try:
+        df.to_sql('FactDepartmentHeadCount', engine, if_exists='append', index=False)
+        print(f"Gelukt! {len(df)} records toegevoegd aan FactDepartmentHeadCount")
+    except Exception as e:
+        print(f"Fout bij wegschrijven: {e}")
 
 def fill_FactBlueBikeCounts(engine):
     csv_files = sorted(glob.glob("data/bluebike_locations_*.csv"))
@@ -289,8 +313,43 @@ def fill_FactBlueBikeCounts(engine):
 
 def fill_FactMeteo(engine):
     # Code to fill the FactMeteo table
-    pass
 
+    bestand = 'data/aws_1day.csv'
+    if not os.path.exists(bestand):
+        print(f"Bestand niet gevonden: {bestand}")
+        return
+    
+    # csv bestand inlezen
+    df = pd.read_csv(bestand, sep=';')
+
+    df = df.drop(['FID', 'the_geom', 'qc_flags'], axis = 1)
+
+    # foreign keys toevoegen
+    df_weatherstation = pd.read_sql("SELECT WeatherStationID FROM DimWeatherStation", engine)
+    df_date = pd.read_sql("SELECT date_key FROM DimDate", engine)
+
+    # merge factmeteo met DimWeatherStation
+    df = df.merge(df_weatherstation, how='inner', left_on="code", right_on="WeatherStationID")
+
+    # timestamp converteren naar DateKey
+    df['DateKey'] = df['Timestamp'].str[0:4] + df['Timestamp'].str[5:7] + df['Timestamp'].str[8:10]
+    
+    # merge factmeteo met DimDate
+    df = df.merge(df_date, how='inner', left_on=['DateKey'], right_on=['date_key'])
+
+    # verwijder onnodige kolommen
+    df = df.drop(['Name', 'Point', 'Latitude', 'Longitude', 'Altitude', 'WeatherStationID'], axis = 1)
+
+    # hernoem kolommen
+    df = df.rename(columns={"precip_quantity": "PrecipQuantity", "temp_avg": "TempAvg", "temp_max": "TempMax", 'temp_min': 'TempMin', 'temp_grass_pt100_avg': 'TempGrassPt100Avg', 'temp_soil_avg': 'TempSoilAvg', 'temp_soil_avg_5cm': 'TempSoilAvg5cm', 'temp_soil_avg_10cm': 'TempSoilAvg10cm', 'temp_soil_avg_20cm': 'TempSoilAvg20cm', 'temp_soil_avg_50cm': 'TempSoilAvg50cm', 'wind_speed_avg_10m': 'WindSpeedAvg10m', 'wind_speed_avg_30m': 'WindSpeedAvg30m', 'wind_gusts_speed': 'WindGustSpeed', 'humidity_rel_shelter_avg': 'HumidityRelShelterAvg', 'sun_duration': 'SunDuration', 'short_wave_from_sky_avg': 'ShortWaveFromSkyAvg', 'sun_int_avg': 'SunIntAvg'})
+
+    df_reorder = df.reindix(columns=['DateKey', 'TimeKey', 'WeatherStationKey'])
+    
+    try:
+        df.to_sql('FactMeteo', engine, if_exists='append', index=False)
+        print(f"Gelukt! {len(df)} records toegevoegd aan FactMeteo")
+    except Exception as e:
+        print(f"Fout bij wegschrijven: {e}")
 
 def fill_FactBikeKilometersEmployee(engine):
     pass

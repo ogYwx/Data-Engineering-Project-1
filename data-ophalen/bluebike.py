@@ -9,7 +9,7 @@ os.makedirs(data_folder, exist_ok=True)
 timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
 csv_path = os.path.join(data_folder, f"bluebike_locations_{timestamp}.csv")
 
-api_url = "https://blue-bike.be/wp-json/v1/location"
+api_url = "https://api.blue-bike.be/v4/location/website"
 
 try:
     headers = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'}
@@ -28,7 +28,7 @@ try:
     print(f"{len(data)} locaties gevonden")
     
     df = pd.DataFrame(data)[['id', 'type', 'name', 'state', 'latitude', 
-                             'longitude', 'radius', 'zone', 'bikes_available', 'slug']]
+                             'longitude', 'radius', 'zone', 'total_bikes_available', 'e_bikes_available', 'blue_bikes_available', 'max_capacity', 'bikes_defect']]
     
     df.to_csv(csv_path, index=False, encoding="utf-8-sig")
     print(f"Opgeslagen in: {csv_path}")
