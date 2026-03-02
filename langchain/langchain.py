@@ -30,12 +30,14 @@ def mail_naar_gestructureerde_csv():
                 print('Mail heeft betrekking tot een aanvraag voor een fietsvergoeding.')
 
                 question = "Structureer deze inhoud naar een CSV (geef alleen de CSV als antwoord als de inhoud data bevat dat in de CSV kan, zoniet antwoord 'N').\n" \
-                            "Gebruik de headers: PersoneelsID, Vertrekplaats, Bedrag, Periode, Datum, Rit type, Afstand.\n" \
-                            "'PersoneelsID', 'Vertrekplaats' en 'Bedrag' blijven hetzelfde.\n" \
+                            "Gebruik de headers: PersoneelsID, 'Entiteit', Vertrekplaats, Bedrag, Periode, Datum, Rit type, Afstand.\n" \
+                            "'PersoneelsID', 'Entiteit', 'Vertrekplaats' en 'Bedrag' blijven hetzelfde.\n" \
                             "'Afstand' blijft ook hetzelfde met uitzondering van 'Rit type' 'heen en terug. Bij 'heen en terug' moet de afstand verdubelt worden.\n" \
+                            "'Entiteit' is een string van hoofdletters van 3~5 letters (b.v.b. 'DIT')\n" \
                             "Gebruik een punt '.' voor kommagetallen.\n" \
                             "Als 'Datum' geen geldige/mogelijke datum is, antwoord met 'N'.\n" \
-                            "'Periode' wordt gerepresenteert in MM/YYYY. Als er een datum is die niet in die periode valt, antwoord met 'N'"
+                            "'Periode' wordt gerepresenteert in MM/YYYY. Als er een datum is die niet in die periode valt, antwoord met 'N'\n" \
+                            "Als het totaal aantal dagen enkele rit en totaal aantal dagen heen-en-terug NIET overeenkomen met de meegegevende data, antwoord met 'N'"
                 response = model.invoke(f"{question}\nInhoud:\n{mail["body"]}")
 
                 if response.content[0] != 'N': # Mail bevat geldige informatie dat naar een CSV geconverteerd kan worden.
