@@ -1,3 +1,4 @@
+import datetime
 import pandas as pd
 import glob
 import os
@@ -250,18 +251,44 @@ def fill_FactMeteo(engine):
     # Code to fill the FactMeteo table
     pass
 
-def fill_FactBikeKilometersEmployee(engine):
-    # Code to fill the FactBikeKilometersEmployee table
-    pass
 
-def fill_FactCountings(engine):
-    # Code to fill the FactCountings table
+def fill_FactBikeKilometersEmployee(engine):
     pass
+   
+def fill_FactCountings(engine):
+    bestanden = glob.glob('../data-telpalen/*.csv')
+    if not bestanden:
+        return
+        
+    # Als er geen bestanden zijn, stoppen
+    df = pd.concat((pd.read_csv(f) for f in bestanden), ignore_index=True)
+
+    # Filter negatieve waarden
+    df = df[df['total_counts'] >= 0]
+
+    # Filter datums in de toekomst
+    vandaag = int(datetime.datetime.today().strftime('%Y%m%d'))
+    if 'date_key' in df.columns:
+        df = df[df['date_key'] <= vandaag]
+
+    # Controleer of de telpaal bestaat in DimCountingPoint (Foreign Key)
+    geldige_palen = pd.read_sql("SELECT counting_point_key FROM DimCountingPoint", engine)
+    if 'counting_point_key' in df.columns:
+        df = df[df['counting_point_key'].isin(geldige_palen['counting_point_key'])]
+
+    # controleren of de telling (dag + locatie) al bestaat
+    bestaand = pd.read_sql("SELECT counting_point_key, date_key FROM FactCountings", engine)
+    if not bestaand.empty and 'counting_point_key' in df.columns and 'date_key' in df.columns:
+        df = df.merge(bestaand, on=['counting_point_key', 'date_key'], how='left', indicator=True)
+        df = df[df['_merge'] == 'left_only'].drop(columns=['_merge'])
+
+    if not df.empty:
+        df.to_sql('FactCountings', engine, if_exists='append', index=False)
+        print(f"FactCountings: {len(df)} tellingen toegevoegd.")
+
 
 def run_pipeline():
     engine = get_engine()
-    fill_DimDate(engine)
-    fill_DimTime(engine)
     fill_DimLocation(engine)
     fill_DimTransportMode(engine)
     fill_DimWeatherStation(engine)
