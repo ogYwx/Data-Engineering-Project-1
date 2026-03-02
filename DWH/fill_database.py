@@ -325,25 +325,43 @@ def fill_FactMeteo(engine):
     df = df.drop(['FID', 'the_geom', 'qc_flags'], axis = 1)
 
     # foreign keys toevoegen
-    df_weatherstation = pd.read_sql("SELECT WeatherStationID FROM DimWeatherStation", engine)
+    df_weatherstation = pd.read_sql("SELECT WeatherStationKey, WeatherStationID FROM DimWeatherStation", engine)
     df_date = pd.read_sql("SELECT date_key FROM DimDate", engine)
 
     # merge factmeteo met DimWeatherStation
     df = df.merge(df_weatherstation, how='inner', left_on="code", right_on="WeatherStationID")
 
-    # timestamp converteren naar DateKey
+    # timestamp converteren naar DateKey en TimeKey
     df['DateKey'] = df['Timestamp'].str[0:4] + df['Timestamp'].str[5:7] + df['Timestamp'].str[8:10]
+    df['DateKey'] = df['DateKey'].astype(int)
+    df['TimeKey'] = df['Timestamp'].str[11:13] + df['Timestamp'].str[14:16] + df['Timestamp'].str[17:19]
+    df['TimeKey'] = df['TimeKey'].astype(int)
     
     # merge factmeteo met DimDate
     df = df.merge(df_date, how='inner', left_on=['DateKey'], right_on=['date_key'])
 
     # verwijder onnodige kolommen
-    df = df.drop(['Name', 'Point', 'Latitude', 'Longitude', 'Altitude', 'WeatherStationID'], axis = 1)
+    df = df.drop(['Name', 'Point', 'Latitude', 'Longitude', 'Altitude', 'WeatherStationID', 'date_key'], axis = 1)
 
     # hernoem kolommen
-    df = df.rename(columns={"precip_quantity": "PrecipQuantity", "temp_avg": "TempAvg", "temp_max": "TempMax", 'temp_min': 'TempMin', 'temp_grass_pt100_avg': 'TempGrassPt100Avg', 'temp_soil_avg': 'TempSoilAvg', 'temp_soil_avg_5cm': 'TempSoilAvg5cm', 'temp_soil_avg_10cm': 'TempSoilAvg10cm', 'temp_soil_avg_20cm': 'TempSoilAvg20cm', 'temp_soil_avg_50cm': 'TempSoilAvg50cm', 'wind_speed_avg_10m': 'WindSpeedAvg10m', 'wind_speed_avg_30m': 'WindSpeedAvg30m', 'wind_gusts_speed': 'WindGustSpeed', 'humidity_rel_shelter_avg': 'HumidityRelShelterAvg', 'sun_duration': 'SunDuration', 'short_wave_from_sky_avg': 'ShortWaveFromSkyAvg', 'sun_int_avg': 'SunIntAvg'})
-
-    df_reorder = df.reindix(columns=['DateKey', 'TimeKey', 'WeatherStationKey'])
+    df = df.rename(columns={
+        "precip_quantity": "PrecipQuantity", 
+        "temp_avg": "TempAvg", 
+        "temp_max": "TempMax", 
+        'temp_min': 'TempMin', 
+        'temp_grass_pt100_avg': 'TempGrassPt100Avg', 
+        'temp_soil_avg': 'TempSoilAvg', 
+        'temp_soil_avg_5cm': 'TempSoilAvg5cm', 
+        'temp_soil_avg_10cm': 'TempSoilAvg10cm', 
+        'temp_soil_avg_20cm': 'TempSoilAvg20cm', 
+        'temp_soil_avg_50cm': 'TempSoilAvg50cm', 
+        'wind_speed_avg_10m': 'WindSpeedAvg10m', 
+        'wind_speed_avg_30m': 'WindSpeedAvg30m', 
+        'wind_gusts_speed': 'WindGustSpeed', 
+        'humidity_rel_shelter_avg': 'HumidityRelShelterAvg', 
+        'sun_duration': 'SunDuration', 
+        'short_wave_from_sky_avg': 'ShortWaveFromSkyAvg', 
+        'sun_int_avg': 'SunIntAvg'})
     
     try:
         df.to_sql('FactMeteo', engine, if_exists='append', index=False)
@@ -352,8 +370,50 @@ def fill_FactMeteo(engine):
         print(f"Fout bij wegschrijven: {e}")
 
 def fill_FactBikeKilometersEmployee(engine):
-    pass
-   
+    
+    bestand = 'data/fietsvergoedingen_personeel_HOGENT_2024_2025.csv'
+    if not os.path.exists(bestand):
+        print(f"Bestand niet gevonden: {bestand}")
+        return
+    
+    # Lees het CSV bestand
+    df = pd.read_csv(bestand, sep=';')
+    print(f"Bestand ingelezen: {len(df)} rijen")
+
+    # Dimensie tabellen ophalen uit database
+    df_date = pd.read_sql("SELECT date_key, month_year FROM DimDate", engine)
+    df_departement = pd.read_sql("SELECT departement_key, entity FROM DimDepartement", engine)
+    df_location = pd.read_sql("SELECT location_key, postal_code FROM DimLocation", engine)
+    df_employee = pd.read_sql("SELECT employee_key FROM DimEmployee", engine)
+
+    # Foreign keys toevoegen via merges
+    df = df.merge(df_departement, how='inner', left_on='Entiteit', right_on='entity')
+    df = df.merge(df_location, how='inner', left_on='Postcode of postcode groep', right_on='postal_code')
+    df = df.merge(df_employee, how='inner', left_on='ID', right_on='employee_key')
+    df = df.merge(df_date, how='inner', left_on='periode', right_on='month_year')
+
+    # houd alleen de nodige kolommen bij en hernoemt 'totaal aantal km'
+    df = df[['employee_key', 'departement_key', 'date_key', 'location_key', 'totaal aantal km']].rename(columns={
+        'totaal aantal km': 'total_kilometers'
+    })
+
+    # controleren op duplicaten
+    combinaties = df.groupby(['employee_key', 'departement_key', 'location_key', 'date_key']).size()
+    if (combinaties > 1).any():
+        print(f"WAARSCHUWING: {len(combinaties[combinaties > 1])} dubbele combinaties gevonden")
+        
+        # Als er duplicaten zijn, tel de kilometers bij elkaar op
+        df = df.groupby(['employee_key', 'departement_key', 'location_key', 'date_key'], 
+                        as_index=False)['total_kilometers'].sum()
+        print(f"Na aggregatie: {len(df)} rijen")
+
+    # data wegschrijven naar database
+    try:
+        df.to_sql('FactBikeKilometersEmployee', engine, if_exists='append', index=False)
+        print(f"Gelukt! {len(df)} records toegevoegd aan FactBikeKilometersEmployee")
+    except Exception as e:
+        print(f"Fout bij wegschrijven: {e}")
+
 def fill_FactCountings(engine):
     bestanden = glob.glob('../data-telpalen/*.csv')
     if not bestanden:
