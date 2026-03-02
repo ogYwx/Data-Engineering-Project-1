@@ -36,7 +36,7 @@ def fill_DimLocation(engine):
 def fill_DimTransportMode(engine):
     # Code to fill the DimTransportMode table
 
-    bestand = "data/uitstoot_in_kg_CO2_per_km.csv"
+    bestand = "data/uitstoot_in_kg_CO2_per_km"
     if not os.path.exists(bestand):
         print(f"Bestand niet gevonden: {bestand}")
         return
@@ -244,8 +244,48 @@ def fill_FactDepartmentHeadCount(engine):
     pass
 
 def fill_FactBlueBikeCounts(engine):
-    # Code to fill the FactBlueBikeCounts table
-    pass
+    csv_files = sorted(glob.glob("data/bluebike_locations_*.csv"))
+    if not csv_files:
+        print("Geen blue bike CSV bestanden gevonden")
+        return
+
+    dfs = []
+    for f in csv_files:
+        try:
+            df_temp = pd.read_csv(f)
+            parts = os.path.basename(f).replace("bluebike_locations_", "").replace(".csv", "").split("_")
+            df_temp['date_key'] = int(parts[0])
+            df_temp['time_key'] = int(parts[1][:2]) * 100 + int(parts[1][2:4])
+            dfs.append(df_temp)
+        except Exception as e:
+            print(f"Fout bij inlezen {f}: {e}")
+
+    if not dfs:
+        return
+
+    df = pd.concat(dfs, ignore_index=True)
+    df = df.rename(columns={'id': 'blue_bikes_location_key', 'bikes_available': 'amount_available'})
+
+    # Foreign key check: controleer of blue_bikes_location_key bestaat in DimBlueBikeLocation
+    geldige_loc = pd.read_sql("SELECT blue_bikes_location_key FROM DimBlueBikeLocation", engine)
+    df = df[df['blue_bikes_location_key'].isin(geldige_loc['blue_bikes_location_key'])]
+
+    # Duplicaten vermijden
+    try:
+        bestaand = pd.read_sql("SELECT blue_bikes_location_key, date_key, time_key FROM FactBlueBikeCounts", engine)
+        if not bestaand.empty:
+            df = df.merge(bestaand, on=['blue_bikes_location_key', 'date_key', 'time_key'], how='left', indicator=True)
+            df = df[df['_merge'] == 'left_only'].drop(columns=['_merge'])
+    except Exception:
+        pass
+
+    df_final = df[['date_key', 'time_key', 'blue_bikes_location_key', 'amount_available']]
+
+    try:
+        df_final.to_sql('FactBlueBikeCounts', engine, if_exists='append', index=False)
+        print(f"Gelukt! {len(df_final)} blue bike counts toegevoegd")
+    except Exception as e:
+        print(f"Fout bij wegschrijven: {e}")
 
 def fill_FactMeteo(engine):
     # Code to fill the FactMeteo table

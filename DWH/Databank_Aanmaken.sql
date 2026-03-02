@@ -60,7 +60,6 @@ CREATE TABLE DimTransportMode (
     transport_mode_key INT PRIMARY KEY,
     transport_mode_id INT IDENTITY(1,1),
     transport_mode_name NVARCHAR(50),
-    city NVARCHAR(100),
     emission_of_co2_per_km FLOAT
 );
 
@@ -208,11 +207,13 @@ CREATE TABLE FactBikeKilometersEmployee (
 IF OBJECT_ID('FactCountings', 'U') IS NOT NULL
     TRUNCATE TABLE FactCountings
 CREATE TABLE FactCountings (
-    counting_point_key INT PRIMARY KEY,
+    counting_point_key INT,
     date_key INT,
     direction_in_counts INT,
     direction_out_counts INT,
     total_counts INT,
 
+    PRIMARY KEY (counting_point_key, date_key),
+    FOREIGN KEY (counting_point_key) REFERENCES DimCountingPoint(counting_point_key),
     FOREIGN KEY (date_key) REFERENCES DimDate(date_key)
 );
