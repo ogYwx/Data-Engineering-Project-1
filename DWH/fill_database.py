@@ -244,28 +244,7 @@ def fill_DimCountingPoint(engine):
 
 def fill_FactDepartmentHeadCount(engine):
     # Code to fill the FactDepartmentHeadCount table
-
-    bestand = 'data/20260209_Veerle_Depestele_Aantallen_per_Entiteit'
-    if not os.path.exists(bestand):
-        print(f"Bestand niet gevonden: {bestand}")
-        return
-    
-    df = pd.read_csv(bestand, sep=';')
-    df_departement = pd.read_sql("SELECT departement_key, entity FROM DimDepartement", engine)
-    df_date = pd.read_sql("SELECT date_key, month, year FROM DimDate", engine)
-
-    df = df.merge(df_departement, how='inner', left_on="Entiteit", right_on="entity")
-    df = df.merge(df_date, how='inner', left_on=['JAAR', 'MAAND'],
-                  right_on=['year', 'month',])
-
-    df = df.drop(['JAAR', 'MAAND', 'Entiteit', 'entity', 'year', 'month'], axis=1)
-    df = df.rename(columns={'aantal': 'count'})
-
-    try:
-        df.to_sql('FactDepartmentHeadCount', engine, if_exists='append', index=False)
-        print(f"Gelukt! {len(df)} records toegevoegd aan FactDepartmentHeadCount")
-    except Exception as e:
-        print(f"Fout bij wegschrijven: {e}")
+    pass
 
 def fill_FactBlueBikeCounts(engine):
     csv_files = sorted(glob.glob("data/bluebike_locations_*.csv"))

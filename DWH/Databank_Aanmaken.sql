@@ -1,12 +1,28 @@
 CREATE DATABASE DEPI_DWH;
+GO
 USE DEPI_DWH;
+GO
+
+-- Drop all tables in reverse dependency order
+IF OBJECT_ID('FactCountings', 'U') IS NOT NULL DROP TABLE FactCountings;
+IF OBJECT_ID('FactBikeKilometersEmployee', 'U') IS NOT NULL DROP TABLE FactBikeKilometersEmployee;
+IF OBJECT_ID('FactBlueBikeCounts', 'U') IS NOT NULL DROP TABLE FactBlueBikeCounts;
+IF OBJECT_ID('FactDepartementHeadCount', 'U') IS NOT NULL DROP TABLE FactDepartementHeadCount;
+IF OBJECT_ID('FactMeteo', 'U') IS NOT NULL DROP TABLE FactMeteo;
+IF OBJECT_ID('DimCountingPoint', 'U') IS NOT NULL DROP TABLE DimCountingPoint;
+IF OBJECT_ID('DimEmployee', 'U') IS NOT NULL DROP TABLE DimEmployee;
+IF OBJECT_ID('DimBlueBikeLocation', 'U') IS NOT NULL DROP TABLE DimBlueBikeLocation;
+IF OBJECT_ID('DimDepartement', 'U') IS NOT NULL DROP TABLE DimDepartement;
+IF OBJECT_ID('DimWeatherStation', 'U') IS NOT NULL DROP TABLE DimWeatherStation;
+IF OBJECT_ID('DimTransportMode', 'U') IS NOT NULL DROP TABLE DimTransportMode;
+IF OBJECT_ID('DimLocation', 'U') IS NOT NULL DROP TABLE DimLocation;
+IF OBJECT_ID('DimTime', 'U') IS NOT NULL DROP TABLE DimTime;
+IF OBJECT_ID('DimDate', 'U') IS NOT NULL DROP TABLE DimDate;
+GO
 
 -- DimTables
-IF OBJECT_ID('DimDate', 'U') IS NOT NULL
-    TRUNCATE TABLE DimDate
 CREATE TABLE DimDate (
     date_key INT PRIMARY KEY,
-    fulldate_alternate_key INT IDENTITY(1,1),
     day_of_month INT,
     english_dayname_of_week NVARCHAR(10),
     dutch_dayname_of_week NVARCHAR(10),
@@ -28,9 +44,8 @@ CREATE TABLE DimDate (
     MMYYYY INT,
     is_holiday BIT
 );
+GO
 
-IF OBJECT_ID('DimTime', 'U') IS NOT NULL
-    TRUNCATE TABLE DimTime
 CREATE TABLE DimTime (
     time_key INT PRIMARY KEY,
     fulltime TIME,
@@ -39,79 +54,65 @@ CREATE TABLE DimTime (
     AM_PM NVARCHAR(2),
     hour12 INT
 );
+GO
 
-IF OBJECT_ID('DimLocation', 'U') IS NOT NULL
-    TRUNCATE TABLE DimLocation
 CREATE TABLE DimLocation (
     location_key INT PRIMARY KEY,
-    location_id INT IDENTITY(1,1),
-    longitude FLOAT,
     latitude FLOAT,
-    country NVARCHAR(100),
-    city NVARCHAR(100),
-    street NVARCHAR(100),
-    house_number INT,
-    postal_code INT
+    longitude FLOAT,
+    postal_code INT,
+    municipality NVARCHAR(100),
+    main_municipality NVARCHAR(100),
+    province NVARCHAR(100)
 );
+GO
 
-IF OBJECT_ID('DimTransportMode', 'U') IS NOT NULL
-    TRUNCATE TABLE DimTransportMode
 CREATE TABLE DimTransportMode (
     transport_mode_key INT PRIMARY KEY,
-    transport_mode_id INT IDENTITY(1,1),
     transport_mode_name NVARCHAR(50),
     emission_of_co2_per_km FLOAT
 );
+GO
 
-IF OBJECT_ID('DimWeatherStation', 'U') IS NOT NULL
-    TRUNCATE TABLE DimWeatherStation
 CREATE TABLE DimWeatherStation (
     WeatherStationKey INT PRIMARY KEY,
-    WeatherStationID INT IDENTITY(1,1),
     Name NVARCHAR(50),
     Point NVARCHAR(100),
-    Latitude FLOAT,
-    Longitude FLOAT,
-    Altitude FLOAT
-);
+    location_key INT NOT NULL,
+    Altitude FLOAT,
 
-IF OBJECT_ID('DimDepartement', 'U') IS NOT NULL
-    TRUNCATE TABLE DimDepartement
+    FOREIGN KEY (location_key) REFERENCES DimLocation(location_key)
+);
+GO
+
 CREATE TABLE DimDepartement (
     departement_key INT PRIMARY KEY,
-    departement_id INT IDENTITY(1,1),
     entity NVARCHAR(10)
 );
+GO
 
-IF OBJECT_ID('DimBlueBikeLocation', 'U') IS NOT NULL
-    TRUNCATE TABLE DimBlueBikeLocation
 CREATE TABLE DimBlueBikeLocation (
     blue_bikes_location_key INT PRIMARY KEY,
-    location_key INT,
+    location_key INT NOT NULL,
     slot_type NVARCHAR(50),
     location_name NVARCHAR(50),
     location_description NVARCHAR(200),
 
     FOREIGN KEY (location_key) REFERENCES DimLocation(location_key)
 );
+GO
 
-IF OBJECT_ID('DimEmployee', 'U') IS NOT NULL
-    TRUNCATE TABLE DimEmployee
 CREATE TABLE DimEmployee (
     employee_key INT PRIMARY KEY,
-    employee_id INT IDENTITY(1,1),
     entity NVARCHAR(10),
     head_campus NVARCHAR(50)
 );
+GO
 
-IF OBJECT_ID('DimCountingPoint', 'U') IS NOT NULL
-    TRUNCATE TABLE DimCountingPoint
 CREATE TABLE DimCountingPoint (
     counting_point_key INT PRIMARY KEY,
-    counting_point_id INT IDENTITY(1,1),
     counting_point_name NVARCHAR(50),
-    latitude FLOAT,
-    longitude FLOAT,
+    location_key INT NOT NULL,
     first_data NVARCHAR(50),
     granularity FLOAT,
     directional FLOAT,
@@ -121,20 +122,16 @@ CREATE TABLE DimCountingPoint (
     domain_id INT,
     domain_name NVARCHAR(50),
     description NVARCHAR(200),
-    postal_code INT,
-    municipality NVARCHAR(50),
-    main_municipality NVARCHAR(50),
-    province NVARCHAR(50)
+
+    FOREIGN KEY (location_key) REFERENCES DimLocation(location_key)
 );
+GO
 
 -- FactTables
-IF OBJECT_ID('FactMeteo', 'U') IS NOT NULL
-    TRUNCATE TABLE FactMeteo
 CREATE TABLE FactMeteo (
-    MeteoKey INT PRIMARY KEY,
-    DateKey INT,
-    TimeKey INT,
-    WeatherStationKey INT,
+    DateKey INT NOT NULL,
+    TimeKey INT NOT NULL,
+    WeatherStationKey INT NOT NULL,
     PrecipQuantity INT,
     TempAvg FLOAT,
     TempMax FLOAT,
@@ -154,61 +151,57 @@ CREATE TABLE FactMeteo (
     ShortWaveFromSkyAvg FLOAT,
     SunIntAvg FLOAT,
 
-
+    PRIMARY KEY (DateKey, TimeKey, WeatherStationKey),
     FOREIGN KEY (DateKey) REFERENCES DimDate(date_key),
     FOREIGN KEY (TimeKey) REFERENCES DimTime(time_key),
     FOREIGN KEY (WeatherStationKey) REFERENCES DimWeatherStation(WeatherStationKey)
 );
+GO
 
-IF OBJECT_ID('FactDepartementHeadCount', 'U') IS NOT NULL
-    TRUNCATE TABLE FactDepartementHeadCount
 CREATE TABLE FactDepartementHeadCount (
-    departement_head_count_key INT PRIMARY KEY,
-    date_key INT,
-    departement_key INT,
+    date_key INT NOT NULL,
+    departement_key INT NOT NULL,
     count INT,
 
+    PRIMARY KEY (date_key, departement_key),
     FOREIGN KEY (date_key) REFERENCES DimDate(date_key),
     FOREIGN KEY (departement_key) REFERENCES DimDepartement(departement_key)
 );
+GO
 
-IF OBJECT_ID('FactBlueBikeCounts', 'U') IS NOT NULL
-    TRUNCATE TABLE FactBlueBikeCounts
 CREATE TABLE FactBlueBikeCounts (
-    blue_bikes_counts_key INT PRIMARY KEY,
-    location_key INT,
-    date_key INT,
-    time_key INT,
-    blue_bikes_location_key INT,
-    amount_available INT,
+    date_key INT NOT NULL,
+    time_key INT NOT NULL,
+    blue_bikes_location_key INT NOT NULL,
+    blue_bikes_available INT,
+    e_bikes_available INT,
+    total_bikes_available INT,
 
-    FOREIGN KEY (location_key) REFERENCES DimLocation(location_key),
+    PRIMARY KEY (blue_bikes_location_key, date_key, time_key),
     FOREIGN KEY (date_key) REFERENCES DimDate(date_key),
     FOREIGN KEY (time_key) REFERENCES DimTime(time_key),
     FOREIGN KEY (blue_bikes_location_key) REFERENCES DimBlueBikeLocation(blue_bikes_location_key)
 );
+GO
 
-IF OBJECT_ID('FactBikeKilometersEmployee', 'U') IS NOT NULL
-    TRUNCATE TABLE FactBikeKilometersEmployee
 CREATE TABLE FactBikeKilometersEmployee (
-    bike_kilometers_employee_key INT PRIMARY KEY,
-    employee_key INT,
-    departement_key INT,
-    date_key INT,
-    location_key INT,
+    employee_key INT NOT NULL,
+    departement_key INT NOT NULL,
+    date_key INT NOT NULL,
+    location_key INT NOT NULL,
     total_kilometers INT,
 
+    PRIMARY KEY (employee_key, departement_key, date_key, location_key),
     FOREIGN KEY (employee_key) REFERENCES DimEmployee(employee_key),
     FOREIGN KEY (departement_key) REFERENCES DimDepartement(departement_key),
     FOREIGN KEY (date_key) REFERENCES DimDate(date_key),
     FOREIGN KEY (location_key) REFERENCES DimLocation(location_key)
 );
+GO
 
-IF OBJECT_ID('FactCountings', 'U') IS NOT NULL
-    TRUNCATE TABLE FactCountings
 CREATE TABLE FactCountings (
-    counting_point_key INT,
-    date_key INT,
+    counting_point_key INT NOT NULL,
+    date_key INT NOT NULL,
     direction_in_counts INT,
     direction_out_counts INT,
     total_counts INT,
@@ -217,3 +210,4 @@ CREATE TABLE FactCountings (
     FOREIGN KEY (counting_point_key) REFERENCES DimCountingPoint(counting_point_key),
     FOREIGN KEY (date_key) REFERENCES DimDate(date_key)
 );
+GO
