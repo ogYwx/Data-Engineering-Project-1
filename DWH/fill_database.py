@@ -244,7 +244,32 @@ def fill_DimCountingPoint(engine):
 
 def fill_FactDepartmentHeadCount(engine):
     # Code to fill the FactDepartmentHeadCount table
-    pass
+    bestand = 'data/20260209_Veerle_Depestele_Aantallen_per_Entiteit.xlsx'
+    if not os.path.exists(bestand):
+        print(f"Bestand niet gevonden: {bestand}")
+        return
+    
+    # excel bestand inlezen
+    df = pd.read_excel(bestand)
+    print(f"Bestand ingelezen: {len(df)} rijen en {len(df.columns)} kolommen")
+    
+    # dimensie tabellen van foreign keys ophalen
+    df_departement = pd.read_sql("SELECT departement_key, entity FROM DimDepartement", engine)
+    df_date = pd.read_sql("SELECT date_key, year, month FROM DimDate", engine)
+
+    # merge FactDepartmentHeadCount met de dimensietabellen
+    df = df.merge(df_departement, how = 'inner', left_on = 'Entiteit', right_on = 'entity')
+    df = df.merge(df_date, how = 'inner', left_on = ['JAAR', 'MAAND'], right_on = ['year', 'month'])
+
+    # verwijder de onnodige kolommen en hernoem de 'aantal'-kolom
+    df = df.drop(['JAAR', 'MAAND', 'year', 'month', 'Entiteit', 'entity'], axis = 1)
+    df = df.rename(columns = {'aantal': 'count'})
+
+    try:
+        df.to_sql('FactDepartmentHeadCount', engine, if_exists='append', index=False)
+        print(f"Gelukt! {len(df)} records toegevoegd aan FactDepartmentHeadCount")
+    except Exception as e:
+        print(f"Fout bij wegschrijven: {e}")
 
 def fill_FactBlueBikeCounts(engine):
     csv_files = sorted(glob.glob("data/bluebike_locations_*.csv"))
@@ -303,7 +328,7 @@ def fill_FactMeteo(engine):
 
     df = df.drop(['FID', 'the_geom', 'qc_flags'], axis = 1)
 
-    # foreign keys toevoegen
+    # Dimensie tabellen ophalen uit database
     df_weatherstation = pd.read_sql("SELECT WeatherStationKey, WeatherStationID FROM DimWeatherStation", engine)
     df_date = pd.read_sql("SELECT date_key FROM DimDate", engine)
 
