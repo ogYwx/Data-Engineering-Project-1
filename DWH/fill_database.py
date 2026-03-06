@@ -2,14 +2,15 @@ import datetime
 import pandas as pd
 import glob
 import os
+import json
+#import pymysql # Import niet nodig maar module is well nodig voor de connection_string
 from sqlalchemy import create_engine
 
 def get_engine():
-    # Code to create and return a SQLAlchemy engine
-    connection_string = (
-        ""
-    )
-    return create_engine(connection_string, fast_executemany=True)
+    with open('DWH/connection_string.json', 'r') as file:
+        data = json.load(file)
+
+    return create_engine(data["connection_string"])
 
 def fill_DimDate(engine):
     with open('DWH/Transact_DimDate.sql', 'r') as file:
