@@ -12,5 +12,7 @@ gmail_API/token.json
 langchain/__pycache__/
 langchain/output/
 
+DWH/connection_string.json
+
 .json
 myenv/
