@@ -3,7 +3,8 @@ GO
 USE DEPI_DWH;
 GO
 
--- Drop all tables in reverse dependency order
+-- Start opnieuw door eerst alle tabellen te verwijderen indien ze al bestaan, een leeg startpunt is makkelijker om mee te werken
+
 IF OBJECT_ID('FactCountings', 'U') IS NOT NULL DROP TABLE FactCountings;
 IF OBJECT_ID('FactBikeKilometersEmployee', 'U') IS NOT NULL DROP TABLE FactBikeKilometersEmployee;
 IF OBJECT_ID('FactBlueBikeCounts', 'U') IS NOT NULL DROP TABLE FactBlueBikeCounts;
@@ -71,6 +72,8 @@ CREATE TABLE DimTransportMode (
     transport_mode_key INT PRIMARY KEY,
     transport_mode_name NVARCHAR(50),
     emission_of_co2_per_km FLOAT
+
+    Foreign Key () REFERENCES ()
 );
 GO
 
