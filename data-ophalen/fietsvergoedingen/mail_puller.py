@@ -2,7 +2,7 @@ from pathlib import Path
 import glob
 import json
 
-folder = Path("gmail_API/mails_JSON")
+folder = Path("data-fietsvergoeding/mails_JSON")
 
 def collect_json() -> list:
     json_files = []

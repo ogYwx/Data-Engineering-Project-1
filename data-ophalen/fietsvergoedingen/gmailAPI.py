@@ -8,7 +8,8 @@ from googleapiclient.discovery import build
 
 SCOPES = ['https://www.googleapis.com/auth/gmail.readonly'] # moet alleen mails kunnen lezen
 
-folder = Path("gmail_API")
+output_folder = Path("data-fietsvergoeding")
+folder = Path("data-ophalen/fietsvergoeding")
 credentials = folder / "credentials.json"
 
 def authenticate():
@@ -88,22 +89,22 @@ def fetch_emails(service, max_results=50):
     return email_data
 
 def save_data(data):
-    #os.makedirs(folder / 'mails_CSV', exist_ok=True)
-    os.makedirs(folder / 'mails_JSON', exist_ok=True)
+    os.makedirs(output_folder, exist_ok=True)
+    #os.makedirs(output_folder / 'mails_CSV', exist_ok=True)
+    os.makedirs(output_folder / 'mails_JSON', exist_ok=True)
     
-    for mail in data:
-        df = pd.DataFrame(mail)
-        filename = mail[0]["date"].replace(' ', '_').replace(',', '').replace(':', '')
-        #df.to_csv(folder / f'mails_CSV/{filename}.csv', index=False)
-        df.to_json(folder / f'mails_JSON/{filename}.json', orient='records', indent=2)
+    for email in data:
+        df = pd.DataFrame(email)
+        filename = email[0]["date"].replace(' ', '_').replace(',', '').replace(':', '')
+        #df.to_csv(output_folder / f'mails_CSV/{filename}.csv', index=False)
+        df.to_json(output_folder / f'mails_JSON/{filename}.json', orient='records', indent=2)
 
 def main():
     creds = authenticate()
     service = build('gmail', 'v1', credentials=creds)
 
     emails = fetch_emails(service, max_results=100)
-    for email in emails:
-        save_data(emails)
+    save_data(emails)
 
     print(f"Successvol {len(emails)} emails in CSV en JSON opgeslagen!")
 

@@ -3,7 +3,7 @@ from langchain_groq import ChatGroq
 from mail_puller import collect_json
 import os
 
-folder = Path("langchain")
+folder = Path("data-fietsvergoeding")
 folder.mkdir(exist_ok=True)
 
 model = ChatGroq(
@@ -16,7 +16,7 @@ def mail_naar_gestructureerde_csv():
     mails = collect_json()
 
     if len(mails) == 0:
-        print("Geen mails beschikbaar. Run het bestand gmail_API/gmailAPI.py")
+        print("Geen mails beschikbaar. Run het bestand data-ophalen/fietsvergoeding/gmailAPI.py")
 
     else:
         for mail in mails:
@@ -24,7 +24,7 @@ def mail_naar_gestructureerde_csv():
             mail = mail[0]
             question = "Is deze mail een aanvraag voor een fietsvergoedering? Antwoord met 'Y' of 'N'"
             response = model.invoke(f"{question}\n{mail}")
-            output_file = folder / f"output/{mail["date"].replace(' ', '_').replace(',', '').replace(':', '')}.csv"
+            output_file = folder / f"output_CSV/{mail["date"].replace(' ', '_').replace(',', '').replace(':', '')}.csv"
 
             if response.content[0] == 'Y': # Mail is een fietsvergoeding aanvraag.
                 print('Mail heeft betrekking tot een aanvraag voor een fietsvergoeding.')
@@ -42,7 +42,7 @@ def mail_naar_gestructureerde_csv():
 
                 if response.content[0] != 'N': # Mail bevat geldige informatie dat naar een CSV geconverteerd kan worden.
 
-                    os.makedirs(folder / 'output', exist_ok=True) # Checkt of output folder bestaat. Zoniet, maak het aan
+                    os.makedirs(folder / 'output_CSV', exist_ok=True) # Checkt of output folder bestaat. Zoniet, maak het aan
 
                     with open(output_file, 'w') as f:
                         f.write(f"{response.content.replace('"', '')}")
