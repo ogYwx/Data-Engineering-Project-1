@@ -13,7 +13,7 @@ def get_engine():
     return create_engine(data["connection_string"])
 
 def fill_DimDate(engine):
-    with open('DWH/Transact_DimDate.sql', 'r') as file:
+    with open('DWH/DimDate_Procedure.sql', 'r') as file:
         sql_queries = file.read()
 
     queries = sql_queries.split(';')
@@ -28,7 +28,8 @@ def fill_DimDate(engine):
             print("Error executing query:", str(e))
 
 def fill_DimTime(engine):
-    pass
+    with open('DWH/DimTime_Procedure.sql', 'r') as file:
+        sql_queries = file.read()
 
 def fill_DimLocation(engine):
     # Code to fill the DimLocation table

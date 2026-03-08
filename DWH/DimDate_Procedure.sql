@@ -85,3 +85,5 @@ BEGIN
     COMMIT;
 END
 GO
+
+EXEC Populate_DimDate;
