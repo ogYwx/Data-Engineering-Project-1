@@ -13,106 +13,53 @@ def get_engine():
 # ===================== DIM TABLES =====================
 
 def fill_DimDate(engine):
-    """Vul DimDate met datums van 2020 tot 2030."""
-    start_date = datetime.date(2020, 1, 1)
-    end_date = datetime.date(2030, 12, 31)
-
-    dutch_days = {0: 'Maandag', 1: 'Dinsdag', 2: 'Woensdag', 3: 'Donderdag', 4: 'Vrijdag', 5: 'Zaterdag', 6: 'Zondag'}
-    dutch_months = {1: 'Januari', 2: 'Februari', 3: 'Maart', 4: 'April', 5: 'Mei', 6: 'Juni',
-                    7: 'Juli', 8: 'Augustus', 9: 'September', 10: 'Oktober', 11: 'November', 12: 'December'}
-
-    rows = []
-    current = start_date
-    while current <= end_date:
-        date_key = int(current.strftime('%Y%m%d'))
-        day_of_month = current.day
-        day_of_week = current.weekday()  # 0=Monday
-        day_of_year = current.timetuple().tm_yday
-        month = current.month
-        year = current.year
-        quarter = (month - 1) // 3 + 1
-        quarter_start = datetime.date(year, (quarter - 1) * 3 + 1, 1)
-        day_of_quarter = (current - quarter_start).days + 1
-        month_of_quarter = month - (quarter - 1) * 3
-
-        # Week of month (1-based, week starts Monday)
-        first_day_of_month = current.replace(day=1)
-        week_of_month = (current.day + first_day_of_month.weekday()) // 7 + 1
-
-        # Week of quarter
-        week_of_quarter = (day_of_quarter - 1) // 7 + 1
-
-        # Week of year (ISO)
-        week_of_year = current.isocalendar()[1]
-
-        # day_of_week_month: which occurrence of this weekday in the month (e.g. 2nd Tuesday)
-        day_of_week_month = (current.day - 1) // 7 + 1
-
-        # day_of_week_year: which occurrence of this weekday in the year
-        day_of_week_year = (day_of_year - 1) // 7 + 1
-
-        rows.append({
-            'date_key': date_key,
-            'day_of_month': day_of_month,
-            'english_dayname_of_week': current.strftime('%A'),
-            'dutch_dayname_of_week': dutch_days[day_of_week],
-            'day_of_week': day_of_week + 1,  # 1=Monday
-            'day_of_week_month': day_of_week_month,
-            'day_of_week_year': day_of_week_year,
-            'day_of_quarter': day_of_quarter,
-            'day_of_year': day_of_year,
-            'week_of_month': week_of_month,
-            'week_of_quarter': week_of_quarter,
-            'week_of_year': week_of_year,
-            'month': month,
-            'english_month_name': current.strftime('%B'),
-            'dutch_month_name': dutch_months[month],
-            'month_of_quarter': month_of_quarter,
-            'quarter_name': f'Q{quarter} {year}',
-            'year': year,
-            'month_year': int(f'{year}{month:02d}'),
-            'MMYYYY': int(f'{month:02d}{year}'),
-            'is_holiday': False  # Kan later aangevuld worden
-        })
-        current += datetime.timedelta(days=1)
-
-    df = pd.DataFrame(rows)
-
     try:
-        df.to_sql('DimDate', engine, if_exists='append', index=False)
-        print(f"Gelukt! {len(df)} datums toegevoegd aan DimDate")
+        with engine.connect() as conn:
+
+            # drop procedure first
+            conn.execute(text("DROP PROCEDURE IF EXISTS Populate_DimDate"))
+            print("Procedure Populate_DimDate() succesvol gedropt")
+
+            # read and create procedure
+            with open("DWH/DimDate_Procedure.sql", "r", encoding="utf-8") as file:
+                procedure_sql = file.read()
+
+            conn.execute(text(procedure_sql))
+            print("Procedure Populate_DimDate() succesvol aangemaakt")
+
+            # run procedure
+            conn.execute(text("CALL Populate_DimDate()"))
+            print("DimDate succesvol opgevult")
+
+            conn.commit()
+
     except Exception as e:
         print(f"Fout bij wegschrijven DimDate: {e}")
 
 
 def fill_DimTime(engine):
-    """Vul DimTime met alle minuten van een dag (00:00 tot 23:59)."""
-    rows = []
-    for hour in range(24):
-        for minute in range(60):
-            time_key = hour * 100 + minute  # e.g. 0, 1, ..., 59, 100, 101, ...
-            fulltime = datetime.time(hour, minute, 0)
-            am_pm = 'AM' if hour < 12 else 'PM'
-            hour12 = hour % 12
-            if hour12 == 0:
-                hour12 = 12
-
-            rows.append({
-                'time_key': time_key,
-                'fulltime': fulltime,
-                'hour': hour,
-                'minute': minute,
-                'AM_PM': am_pm,
-                'hour12': hour12
-            })
-
-    df = pd.DataFrame(rows)
-
     try:
-        df.to_sql('DimTime', engine, if_exists='append', index=False)
-        print(f"Gelukt! {len(df)} tijden toegevoegd aan DimTime")
+        with engine.connect() as conn:
+
+            # drop procedure first
+            conn.execute(text("DROP PROCEDURE IF EXISTS Populate_DimTime"))
+            print("Procedure Populate_DimTime() succesvol gedropt")
+
+            # read and create procedure
+            with open("DWH/DimTime_Procedure.sql", "r", encoding="utf-8") as file:
+                procedure_sql = file.read()
+
+            conn.execute(text(procedure_sql))
+            print("Procedure Populate_DimTime() succesvol aangemaakt")
+
+            # run procedure
+            conn.execute(text("CALL Populate_DimTime()"))
+            print("DimTime succesvol opgevult")
+
+            conn.commit()
+
     except Exception as e:
-        print(f"Fout bij wegschrijven DimTime: {e}")
+        print(f"Fout bij wegschrijven DimDate: {e}")
 
 
 def fill_DimLocation(engine):

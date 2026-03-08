@@ -1,44 +1,30 @@
-USE DEPI_DWH;
-GO
-
-CREATE OR ALTER PROCEDURE Populate_DimTime
-AS
+CREATE PROCEDURE Populate_DimTime()
 BEGIN
-    SET NOCOUNT ON;
+    DECLARE hour INT DEFAULT 0;
+    DECLARE minute INT;
 
-    BEGIN TRANSACTION;
+    WHILE hour < 24 DO
+        SET minute = 0;
 
-    DECLARE @Hour INT = 0;
-    DECLARE @Minute INT;
-
-    WHILE @Hour < 24
-    BEGIN
-        SET @Minute = 0;
-
-        WHILE @Minute < 60
-        BEGIN
+        WHILE minute < 60 DO
             INSERT INTO DimTime
             VALUES (
-                @Hour * 100 + @Minute, -- time_key
-                TIMEFROMPARTS(@Hour, @Minute, 0, 0, 0), -- fulltime
-                @Hour, -- hour
-                @Minute, -- minute
-                CASE WHEN @Hour < 12 THEN 'AM' ELSE 'PM' END, -- AM_PM
+                hour * 100 + minute, -- time_key
+                MAKETIME(hour, minute, 0), -- fulltime
+                hour, -- hour
+                minute, -- minute
+                CASE WHEN hour < 12 THEN 'AM' ELSE 'PM' END, -- AM_PM
                 CASE 
-                    WHEN @Hour = 0 THEN 12
-                    WHEN @Hour > 12 THEN @Hour - 12 -- hour12
-                    ELSE @Hour
+                    WHEN hour = 0 THEN 12
+                    WHEN hour > 12 THEN hour - 12 -- hour12
+                    ELSE hour
                 END
             );
 
-            SET @Minute += 1;
-        END
+            SET minute = minute + 1;
+        END WHILE;
 
-        SET @Hour += 1;
-    END
+        SET hour = hour + 1;
+    END WHILE;
 
-    COMMIT; -- End Transact
-END
-GO
-
-EXEC Populate_DimTime;
+END;
