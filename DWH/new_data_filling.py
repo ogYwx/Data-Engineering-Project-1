@@ -4,12 +4,12 @@ import glob
 import os
 import json
 from sqlalchemy import create_engine, text
-
+from pathlib import Path
 
 def get_engine():
     with open('DWH/connection_string.json', 'r') as file:
         data = json.load(file)
-    return create_engine(data["connection_string"], fast_executemany=True)
+    return create_engine(data["connection_string"])
 
 
 
@@ -570,7 +570,28 @@ def update_DimDepartment(engine):
 
 # nog aanpassen werkt nog niet krijg leeg tabel
 def update_DimEmployee(engine):
-    pass
+    folder = Path('data-fietsvergoedingen/output_CSV')
+
+    with engine.begin() as conn:   # handles commit automatically
+
+        for path in folder.rglob("*.csv"):
+            df = pd.read_csv(path)
+
+            rows = []
+
+            for _, row in df.iterrows():
+                rows.append({
+                    "employee_key": int(row["PersoneelsID"]),
+                    "entity": row["Entiteit"]
+                })
+
+            conn.execute(
+                text("""
+                    INSERT IGNORE INTO DimEmployee (employee_key, entity)
+                    VALUES (:employee_key, :entity)
+                """),
+                rows
+            )
 
 # nog aanpassen werkt nog niet krijg leeg tabel
 def update_FactDepartmentHeadCount(engine):
@@ -578,7 +599,78 @@ def update_FactDepartmentHeadCount(engine):
 
 # nog aanpassen werkt nog niet krijg leeg tabel
 def update_FactBikeKilometersEmployee(engine):
-    pass
+
+    folder = Path("data-fietsvergoedingen/output_CSV")
+
+    with engine.begin() as conn:
+
+        # --- Load dimension tables once ---
+        departements = {
+            row.entity: row.departement_key
+            for row in conn.execute(text("SELECT departement_key, entity FROM DimDepartement"))
+        }
+
+        locations = {
+            row.municipality: row.location_key
+            for row in conn.execute(text("SELECT location_key, municipality FROM DimLocation"))
+        }
+
+        transport_mode_key = conn.execute(
+            text("""
+                SELECT transport_mode_key
+                FROM DimTransportMode
+                WHERE transport_mode_name = 'bike'
+                LIMIT 1
+            """)
+        ).scalar()
+
+        rows_to_insert = []
+
+        # --- Process CSV files ---
+        for path in folder.rglob("*.csv"):
+            df = pd.read_csv(path)
+
+            for _, row in df.iterrows():
+
+                employee_key = int(row["PersoneelsID"])
+                entity = row["Entiteit"]
+                municipality = row["Vertrekplaats"]
+                date = row["Datum"]
+                distance = int(float(row["Afstand"]))
+
+                date_key = int(date.replace("-", ""))
+
+                departement_key = departements.get(entity)
+                location_key = locations.get(municipality)
+
+                if departement_key is None or location_key is None:
+                    continue
+
+                rows_to_insert.append({
+                    "employee_key": employee_key,
+                    "departement_key": departement_key,
+                    "date_key": date_key,
+                    "location_key": location_key,
+                    "transport_mode_key": transport_mode_key,
+                    "total_kilometers": distance
+                })
+
+        # --- Bulk insert ---
+        conn.execute(
+            text("""
+                INSERT IGNORE INTO FactBikeKilometersEmployee
+                (employee_key, departement_key, date_key, location_key, transport_mode_key, total_kilometers)
+                VALUES (
+                    :employee_key,
+                    :departement_key,
+                    :date_key,
+                    :location_key,
+                    :transport_mode_key,
+                    :total_kilometers
+                )
+            """),
+            rows_to_insert
+        )
 
 
 # ===================== PIPELINE =====================

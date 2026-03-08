@@ -11,6 +11,7 @@ SCOPES = ['https://www.googleapis.com/auth/gmail.readonly'] # moet alleen mails 
 output_folder = Path("data-fietsvergoeding")
 folder = Path("data-ophalen/fietsvergoeding")
 credentials = folder / "credentials.json"
+num_saved = 0
 
 def authenticate():
     creds = None
@@ -96,8 +97,11 @@ def save_data(data):
     for email in data:
         df = pd.DataFrame(email)
         filename = email[0]["date"].replace(' ', '_').replace(',', '').replace(':', '')
-        #df.to_csv(output_folder / f'mails_CSV/{filename}.csv', index=False)
-        df.to_json(output_folder / f'mails_JSON/{filename}.json', orient='records', indent=2)
+        #if not os.path.exists(output_folder / f'mails_CSV/{filename}.*'):
+        #    df.to_csv(output_folder / f'mails_CSV/{filename}.csv', index=False)
+        if not os.path.exists(output_folder / f'mails_JSON/{filename}.*'): # Slaat alleen nieuwe mails op.
+            df.to_json(output_folder / f'mails_JSON/{filename}.json', orient='records', indent=2)
+            num_saved += 1
 
 def main():
     creds = authenticate()
@@ -106,7 +110,7 @@ def main():
     emails = fetch_emails(service, max_results=100)
     save_data(emails)
 
-    print(f"Successvol {len(emails)} emails in CSV en JSON opgeslagen!")
+    print(f"Successvol {num_saved} emails in JSON opgeslagen!")
 
 if __name__ == '__main__':
     main()
