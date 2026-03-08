@@ -85,7 +85,7 @@ def update_DimLocation_for_counting_points(engine, df_telpalen):
     df_all_loc['lon_round'] = df_all_loc['longitude'].round(6)
     return df_all_loc
 
-
+# enkel toevoegen als er nieuwe telpalen zijn
 def update_DimCountingPoint(engine):
     """Ik voeg nieuwe telpalen toe, check op dubbels en locatie-uniekheid."""
     bestand = "data/telpalen_loc.csv"
@@ -308,7 +308,7 @@ def update_FactCountings(engine):
     except Exception as e:
         print(f"  Fout bij wegschrijven FactCountings: {e}")
 
-
+# enkel toevoegen als er nieuwe data is, geen updates of deletes, dus geen SCD nodig
 def update_FactMobilityStudents(engine):
     """Ik voeg nieuwe mobiliteitsdata van studenten toe met checks op duplicaten, toekomst en negatieve waarden."""
     bestand = "data/DEPI_HOGENT_mobiliteitsbevraging_2024.csv"
@@ -399,7 +399,8 @@ def update_FactStudentTransportMode(engine):
     except Exception as e:
         print(f"  Fout bij wegschrijven {table_name}: {e}")
 
-
+# bij nieuwe data of gewijzigde uitstoot: nieuwe rij in DimTransportMode,
+#  oude rij blijft maar wordt afgesloten met end_date en is_current = 0
 def update_DimTransportMode_SCD(engine):
     """Ik pas Slowly Changing Dimension Type 2 toe: oude data blijft, gewijzigde uitstoot krijgt een nieuwe rij."""
     bestand = "data/uitstoot_in_kg_CO2_per_km"
