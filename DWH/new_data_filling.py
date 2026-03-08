@@ -12,7 +12,6 @@ def get_engine():
     return create_engine(data["connection_string"], fast_executemany=True)
 
 
-# ===================== HELPER FUNCTIES =====================
 
 def get_existing_keys(engine, table, key_column):
     """Haal bestaande keys op uit een tabel."""
@@ -32,7 +31,7 @@ def get_next_key(engine, table, key_column):
         return 1
 
 
-# ===================== TELPALEN =====================
+
 
 def update_DimLocation_for_counting_points(engine, df_telpalen):
     """Ik voeg nieuwe locaties toe aan DimLocation voor telpalen met een onbekende locatie."""
@@ -311,8 +310,6 @@ def update_FactCountings(engine):
         print(f"  Fout bij wegschrijven FactCountings: {e}")
 
 
-# ===================== MOBILITEIT STUDENTEN =====================
-
 def update_FactMobilityStudents(engine):
     """Ik voeg nieuwe mobiliteitsdata van studenten toe met checks op duplicaten, toekomst en negatieve waarden."""
     bestand = "data/DEPI_HOGENT_mobiliteitsbevraging_2024.csv"
@@ -403,8 +400,6 @@ def update_FactStudentTransportMode(engine):
     except Exception as e:
         print(f"  Fout bij wegschrijven {table_name}: {e}")
 
-
-# ===================== UITSTOOT PER VERVOERMIDDEL (SCD TYPE 2) =====================
 
 def update_DimTransportMode_SCD(engine):
     """Ik pas Slowly Changing Dimension Type 2 toe: oude data blijft, gewijzigde uitstoot krijgt een nieuwe rij."""
@@ -545,44 +540,43 @@ def update_DimTransportMode_SCD(engine):
         print("  Geen wijzigingen in vervoermiddelen")
 
 
-# ===================== PLACEHOLDER FUNCTIES (TEAMMATES) =====================
-
+# nog aanpassen werkt nog niet krijg leeg tabel
 def update_DimDate(engine):
     pass
 
-
+# nog aanpassen werkt nog niet krijg leeg tabel
 def update_DimTime(engine): 
     pass
 
-
+# nog aanpassen werkt nog niet krijg leeg tabel
 def update_DimWeatherStation(engine):
     pass
 
-
+# nog aanpassen werkt nog niet krijg leeg tabel
 def update_FactMeteo(engine): 
     pass
 
-
+# nog aanpassen werkt nog niet krijg leeg tabel
 def update_DimBlueBikeLocation(engine):
     pass
 
-
+# nog aanpassen werkt nog niet krijg leeg tabel
 def update_FactBlueBikeCounts(engine): 
     pass
 
-
+# nog aanpassen werkt nog niet krijg leeg tabel
 def update_DimDepartment(engine): 
     pass
 
-
+# nog aanpassen werkt nog niet krijg leeg tabel
 def update_DimEmployee(engine):
     pass
 
-
+# nog aanpassen werkt nog niet krijg leeg tabel
 def update_FactDepartmentHeadCount(engine):
     pass
 
-
+# nog aanpassen werkt nog niet krijg leeg tabel
 def update_FactBikeKilometersEmployee(engine):
     pass
 
