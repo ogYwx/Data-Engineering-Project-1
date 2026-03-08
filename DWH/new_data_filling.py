@@ -32,7 +32,6 @@ def get_next_key(engine, table, key_column):
 
 
 
-
 def update_DimLocation_for_counting_points(engine, df_telpalen):
     """Ik voeg nieuwe locaties toe aan DimLocation voor telpalen met een onbekende locatie."""
     df_existing_loc = pd.read_sql("SELECT location_key, latitude, longitude FROM DimLocation", engine)

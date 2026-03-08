@@ -10,6 +10,22 @@ def get_engine():
         data = json.load(file)
     return create_engine(data["connection_string"])
 
+
+# Nog aan te passen
+
+# DimLocation – nog aanpassen
+# DimEmployee – nog aanpassen
+# DimCountingPoint – nog aanpassen
+
+# Lege tabellen (nog te vullen)
+
+# DimWeatherStation – leeg
+# FactMeteo – leeg
+# FactDepartementHeadCount – leeg
+# FactBikeKilometersEmployee – leeg
+# FactCountings – leeg
+
+
 # ===================== DIM TABLES =====================
 
 def fill_DimDate(engine):
@@ -195,109 +211,90 @@ def fill_DimTransportMode(engine):
 
 
 def fill_DimWeatherStation(engine):
-    """Vul DimWeatherStation met weerstations, gekoppeld aan DimLocation."""
+    """Vul DimWeatherStation met weerstations uit aws_station.csv."""
     bestand = "data/aws_station.csv"
     if not os.path.exists(bestand):
-        print(f"Bestand niet gevonden: {bestand}")
+        print("Geen weerstations CSV bestand gevonden")
         return
 
+    print(f"Bestand gevonden: {os.path.basename(bestand)}")
     df = pd.read_csv(bestand)
     print(f"{len(df)} weerstations ingelezen")
+    print(f"  Kolommen in CSV: {list(df.columns)}")
 
     # Parse latitude en longitude uit the_geom kolom: "POINT (lat lon)"
-    if 'the_geom' in df.columns and 'Latitude' not in df.columns:
+    if 'the_geom' in df.columns:
         coords = df['the_geom'].str.extract(r'POINT\s*\(\s*([^\s]+)\s+([^\s\)]+)\s*\)')
-        df['Latitude'] = coords[0].astype(float)
-        df['Longitude'] = coords[1].astype(float)
+        df['Latitude'] = pd.to_numeric(coords[0], errors='coerce')
+        df['Longitude'] = pd.to_numeric(coords[1], errors='coerce')
 
-    # Haal DimLocation op om location_key te koppelen
-    df_location = pd.read_sql("SELECT location_key, latitude, longitude FROM DimLocation", engine)
+    # Hernoem kolommen naar wat de database verwacht
+    rename_map = {}
+    for col in df.columns:
+        cl = col.lower().strip()
+        if cl == 'code':
+            rename_map[col] = 'WeatherStationID'
+        elif cl == 'name':
+            rename_map[col] = 'Name'
+        elif cl == 'the_geom':
+            rename_map[col] = 'Point'
+        elif cl == 'altitude':
+            rename_map[col] = 'Altitude'
+    df = df.rename(columns=rename_map)
 
-    # Rond af om floating point vergelijking te verbeteren
-    df['lat_round'] = df['Latitude'].round(6)
-    df['lon_round'] = df['Longitude'].round(6)
-    df_location['lat_round'] = df_location['latitude'].round(6)
-    df_location['lon_round'] = df_location['longitude'].round(6)
-
-    df_merged = df.merge(df_location, on=['lat_round', 'lon_round'], how='left')
-
-    if df_merged['location_key'].isna().any():
-        missing = df_merged['location_key'].isna().sum()
-        print(f"WAARSCHUWING: {missing} weerstations konden niet gekoppeld worden aan DimLocation")
-        df_merged = df_merged.dropna(subset=['location_key'])
-
-    df_merged['location_key'] = df_merged['location_key'].astype(int)
-
-    # Bepaal de juiste kolom voor WeatherStationKey
-    key_col = None
-    for candidate in ['code', 'WeatherStationKey', 'station_id', 'id']:
-        if candidate in df_merged.columns:
-            key_col = candidate
-            break
-
-    if key_col is None:
-        print(f"Geen key kolom gevonden. Beschikbare kolommen: {list(df_merged.columns)}")
+    # WeatherStationID is verplicht
+    if 'WeatherStationID' not in df.columns:
+        print("  Geen station code kolom gevonden!")
         return
 
-    # Bouw de finale dataframe
-    point_col = 'the_geom' if 'the_geom' in df_merged.columns else ('point' if 'point' in df_merged.columns else ('Point' if 'Point' in df_merged.columns else None))
-    altitude_col = 'altitude' if 'altitude' in df_merged.columns else ('Altitude' if 'Altitude' in df_merged.columns else None)
-    name_col = 'name' if 'name' in df_merged.columns else ('Name' if 'Name' in df_merged.columns else None)
+    # Genereer WeatherStationKey
+    df['WeatherStationKey'] = range(1, len(df) + 1)
 
-    df_final = pd.DataFrame({
-        'WeatherStationKey': df_merged[key_col],
-        'Name': df_merged[name_col] if name_col else None,
-        'Point': df_merged[point_col] if point_col else None,
-        'location_key': df_merged['location_key'],
-        'Altitude': df_merged[altitude_col] if altitude_col else None
-    })
+    # Selecteer de kolommen voor de database
+    needed = ['WeatherStationKey', 'WeatherStationID', 'Name', 'Point', 'Latitude', 'Longitude', 'Altitude']
+    for col in needed:
+        if col not in df.columns:
+            df[col] = None
+
+    df_final = df[needed].copy()
+    print(f"  Kolommen: {list(df_final.columns)}")
 
     try:
         df_final.to_sql('DimWeatherStation', engine, if_exists='append', index=False)
-        print(f"Gelukt! {len(df_final)} weerstations toegevoegd aan DimWeatherStation")
+        print(f"Gelukt! {len(df_final)} weerstations toegevoegd")
     except Exception as e:
-        print(f"Fout bij wegschrijven DimWeatherStation: {e}")
+        print(f"Fout bij wegschrijven: {e}")
 
-# nog aanpassen werkt nog niet krijg leeg tabel
-def fill_DimDepartment(engine):
-    """Vul DimDepartement met unieke entiteiten uit het headcount bestand."""
-    # Probeer verschillende bestandsnamen
-    mogelijke_bestanden = glob.glob("data/*Aantallen_per_Entiteit*")
-    if not mogelijke_bestanden:
-        # Fallback: probeer uit DWH_HOGENT_mobiliteit.csv
-        bestand = "data/DWH_HOGENT_mobiliteit.csv"
-        if not os.path.exists(bestand):
-            print("Geen bestand gevonden voor DimDepartement")
-            return
-        df = pd.read_csv(bestand, sep=';')
-        if 'Entiteit' in df.columns:
-            df_unique = df[['Entiteit']].drop_duplicates().reset_index(drop=True)
-            df_unique = df_unique.rename(columns={'Entiteit': 'entity'})
-        else:
-            print("Kolom 'Entiteit' niet gevonden")
-            return
-    else:
-        bestand = mogelijke_bestanden[0]
-        print(f"Bestand gevonden: {bestand}")
-        try:
-            df = pd.read_excel(bestand)
-        except Exception:
-            df = pd.read_csv(bestand, sep=';')
 
-        if 'Entiteit' not in df.columns:
-            print(f"Kolom 'Entiteit' niet gevonden. Kolommen: {list(df.columns)}")
-            return
 
-        df_unique = df[['Entiteit']].drop_duplicates().reset_index(drop=True)
-        df_unique = df_unique.rename(columns={'Entiteit': 'entity'})
+def fill_DimDepartment(engine):    
+    bestand = "data/20260209_Veerle_Depestele_Aantallen_per_Entiteit.xlsx"
+    if not os.path.exists(bestand):
+        print(f"Bestand niet gevonden: {bestand}")
+        return
+    
+    # lees bestand in
+    try:
+        df = pd.read_excel(bestand)
+        print(f"Excel ingelezen: {len(df)} rijen")
+        print(f"Kolommen: {list(df.columns)}")
+    except Exception as e:
+        print(f"Fout bij inlezen Excel: {e}")
+        return
+    
+    df = df.drop(['aantal'], axis = 1)
+    df_unique = df[['Entiteit']].drop_duplicates().reset_index(drop=True)
+    df_unique = df_unique.rename(columns={'Entiteit': 'entity'})
 
+    # Voeg departement_key toe
     df_unique['departement_key'] = range(1, len(df_unique) + 1)
-
+    
+    # Data in database steken
     try:
         df_unique.to_sql('DimDepartement', engine, if_exists='append', index=False)
-        print(f"Gelukt! {len(df_unique)} departementen toegevoegd aan DimDepartement")
+        print(f"Gelukt! {len(df_unique)} departementen toegevoegd")
     except Exception as e:
-        print(f"Fout bij wegschrijven DimDepartement: {e}")
+        print(f"Fout bij wegschrijven: {e}")
 
 
 def fill_DimBlueBikeLocation(engine):
@@ -565,118 +562,77 @@ def fill_FactMeteo(engine):
     if not os.path.exists(bestand):
         print(f"Bestand niet gevonden: {bestand}")
         return
-
+    
+    # csv bestand inlezen — LET OP: komma als separator, niet puntkomma!
     df = pd.read_csv(bestand, sep=',')
-    print(f"{len(df)} meteo records ingelezen, kolommen: {list(df.columns)}")
+    print(f"  {len(df)} rijen ingelezen uit {os.path.basename(bestand)}")
 
-    # Verwijder onnodige kolommen indien aanwezig
-    drop_cols = [c for c in ['FID', 'the_geom', 'qc_flags'] if c in df.columns]
-    df = df.drop(drop_cols, axis=1)
+    # Verwijder onnodige kolommen
+    df = df.drop(['FID', 'the_geom', 'qc_flags'], axis=1)
 
-    # Haal WeatherStationKey op uit DimWeatherStation (geen WeatherStationID kolom in DB)
-    df_ws = pd.read_sql("SELECT WeatherStationKey FROM DimWeatherStation", engine)
-    print(f"  WeatherStation keys: {df_ws['WeatherStationKey'].tolist()[:5]}")
-
-    # Koppel weerstation via 'code' kolom
-    if 'code' not in df.columns:
-        print(f"Kolom 'code' niet gevonden. Kolommen: {list(df.columns)}")
-        return
-
-    # Zorg dat types matchen voor de merge
-    df['code'] = df['code'].astype(str).str.strip()
-    df_ws['WeatherStationKey'] = df_ws['WeatherStationKey'].astype(str).str.strip()
-
-    df = df.merge(df_ws[['WeatherStationKey']],
-                  how='inner', left_on='code', right_on='WeatherStationKey')
-    print(f"  {len(df)} records na koppeling met weerstations")
-
-    if len(df) == 0:
-        print("WAARSCHUWING: Geen records na merge met DimWeatherStation!")
-        print(f"  code waarden in csv: {pd.read_csv(bestand, sep=',')['code'].unique()[:10]}")
-        print(f"  WeatherStationKey waarden in DB: {df_ws['WeatherStationKey'].tolist()[:10]}")
-        return
-
-    # Timestamp → DateKey en TimeKey
-    ts_col = None
-    for c in df.columns:
-        if c.lower() == 'timestamp':
-            ts_col = c
-            break
-
-    if ts_col is None:
-        print(f"Geen timestamp kolom gevonden. Kolommen: {list(df.columns)}")
-        return
-
-    df['parsed_ts'] = pd.to_datetime(df[ts_col], errors='coerce')
-    df = df.dropna(subset=['parsed_ts'])
-
-    # DateKey (YYYYMMDD)
-    df['DateKey'] = df['parsed_ts'].dt.strftime('%Y%m%d').astype(int)
-
-    # TimeKey: moet matchen met DimTime waar time_key = hour * 100 + minute
-    df['TimeKey'] = (df['parsed_ts'].dt.hour * 100) + df['parsed_ts'].dt.minute
-
-    # Controleer of DateKey bestaat in DimDate
+    # Dimensie tabellen ophalen uit database
+    df_weatherstation = pd.read_sql("SELECT WeatherStationKey, WeatherStationID FROM DimWeatherStation", engine)
     df_date = pd.read_sql("SELECT date_key FROM DimDate", engine)
-    before = len(df)
-    df = df[df['DateKey'].isin(df_date['date_key'])]
-    print(f"  {before - len(df)} records verwijderd (DateKey niet in DimDate), {len(df)} over")
 
-    # Controleer of TimeKey bestaat in DimTime
-    df_time = pd.read_sql("SELECT time_key FROM DimTime", engine)
-    before = len(df)
-    df = df[df['TimeKey'].isin(df_time['time_key'])]
-    print(f"  {before - len(df)} records verwijderd (TimeKey niet in DimTime), {len(df)} over")
+    # merge factmeteo met DimWeatherStation
+    df['code'] = df['code'].astype(str)
+    df_weatherstation['WeatherStationID'] = df_weatherstation['WeatherStationID'].astype(str)
+    df = df.merge(df_weatherstation, how='inner', left_on="code", right_on="WeatherStationID")
+    print(f"  {len(df)} rijen na merge met DimWeatherStation")
 
     if len(df) == 0:
-        print("WAARSCHUWING: Geen records na filtering op date/time keys!")
+        print("  Geen matches met weerstations!")
         return
 
-    # Hernoem kolommen naar DWH namen
-    rename_map = {
-        'precip_quantity': 'PrecipQuantity',
-        'temp_avg': 'TempAvg',
-        'temp_max': 'TempMax',
-        'temp_min': 'TempMin',
-        'temp_grass_pt100_avg': 'TempGrassPt100Avg',
-        'temp_soil_avg': 'TempSoilAvg',
-        'temp_soil_avg_5cm': 'TempSoilAvg5cm',
-        'temp_soil_avg_10cm': 'TempSoilAvg10cm',
-        'temp_soil_avg_20cm': 'TempSoilAvg20cm',
-        'temp_soil_avg_50cm': 'TempSoilAvg50cm',
-        'wind_speed_10m': 'WindSpeed10m',
-        'wind_speed_avg_30m': 'WindSpeedAvg30m',
-        'wind_gusts_speed': 'WindGustsSpeed',
+    # timestamp converteren naar DateKey en TimeKey
+    df['timestamp'] = df['timestamp'].astype(str)
+    df['DateKey'] = df['timestamp'].str[0:4] + df['timestamp'].str[5:7] + df['timestamp'].str[8:10]
+    df['DateKey'] = df['DateKey'].astype(int)
+    df['TimeKey'] = df['timestamp'].str[11:13] + df['timestamp'].str[14:16] + df['timestamp'].str[17:19]
+    df['TimeKey'] = df['TimeKey'].astype(int)
+    
+    # merge factmeteo met DimDate
+    df = df.merge(df_date, how='inner', left_on=['DateKey'], right_on=['date_key'])
+    print(f"  {len(df)} rijen na merge met DimDate")
+
+    if len(df) == 0:
+        print("  Geen matches met DimDate!")
+        return
+
+    # verwijder onnodige kolommen
+    drop_cols = ['Name', 'Point', 'Latitude', 'Longitude', 'Altitude', 
+                 'WeatherStationID', 'date_key', 'timestamp', 'code']
+    df = df.drop([c for c in drop_cols if c in df.columns], axis=1)
+
+    # hernoem kolommen — let op: wind_speed_10m (niet avg)
+    df = df.rename(columns={
+        "precip_quantity": "PrecipQuantity", 
+        "temp_avg": "TempAvg", 
+        "temp_max": "TempMax", 
+        'temp_min': 'TempMin', 
+        'temp_grass_pt100_avg': 'TempGrassPt100Avg', 
+        'temp_soil_avg': 'TempSoilAvg', 
+        'temp_soil_avg_5cm': 'TempSoilAvg5cm', 
+        'temp_soil_avg_10cm': 'TempSoilAvg10cm', 
+        'temp_soil_avg_20cm': 'TempSoilAvg20cm', 
+        'temp_soil_avg_50cm': 'TempSoilAvg50cm', 
+        'wind_speed_10m': 'WindSpeedAvg10m',
+        'wind_speed_avg_30m': 'WindSpeedAvg30m', 
+        'wind_gusts_speed': 'WindGustSpeed', 
         'humidity_rel_shelter_avg': 'HumidityRelShelterAvg',
         'pressure': 'Pressure',
-        'sun_duration': 'SunDuration',
-        'short_wave_from_sky_avg': 'ShortWaveFromSkyAvg',
+        'sun_duration': 'SunDuration', 
+        'short_wave_from_sky_avg': 'ShortWaveFromSkyAvg', 
         'sun_int_avg': 'SunIntAvg'
-    }
-    df = df.rename(columns={k: v for k, v in rename_map.items() if k in df.columns})
+    })
 
-    # Selecteer alleen de kolommen die in de database tabel bestaan
-    fact_columns = [
-        'DateKey', 'TimeKey', 'WeatherStationKey',
-        'PrecipQuantity', 'TempAvg', 'TempMax', 'TempMin',
-        'TempGrassPt100Avg', 'TempSoilAvg', 'TempSoilAvg5cm',
-        'TempSoilAvg10cm', 'TempSoilAvg20cm', 'TempSoilAvg50cm',
-        'WindSpeed10m', 'WindSpeedAvg30m', 'WindGustsSpeed',
-        'HumidityRelShelterAvg', 'Pressure', 'SunDuration',
-        'ShortWaveFromSkyAvg', 'SunIntAvg'
-    ]
-
-    available_cols = [c for c in fact_columns if c in df.columns]
-    df_final = df[available_cols]
-
-    print(f"  Kolommen in finale df: {available_cols}")
-    print(f"  {len(df_final)} records klaar om weg te schrijven")
-
+    print(f"  Finale kolommen: {list(df.columns)}")
+    
     try:
-        df_final.to_sql('FactMeteo', engine, if_exists='append', index=False)
-        print(f"Gelukt! {len(df_final)} records toegevoegd aan FactMeteo")
+        df.to_sql('FactMeteo', engine, if_exists='append', index=False)
+        print(f"Gelukt! {len(df)} records toegevoegd aan FactMeteo")
     except Exception as e:
-        print(f"Fout bij wegschrijven FactMeteo: {e}")
+        print(f"Fout bij wegschrijven: {e}")
 
 # nog aanpassen werkt nog niet krijg leeg tabel
 def fill_FactDepartmentHeadCount(engine):
