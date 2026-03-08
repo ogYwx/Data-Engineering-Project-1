@@ -72,8 +72,6 @@ CREATE TABLE DimTransportMode (
     transport_mode_key INT PRIMARY KEY,
     transport_mode_name NVARCHAR(50),
     emission_of_co2_per_km FLOAT
-
-    Foreign Key () REFERENCES ()
 );
 GO
 
@@ -192,15 +190,18 @@ CREATE TABLE FactBikeKilometersEmployee (
     departement_key INT NOT NULL,
     date_key INT NOT NULL,
     location_key INT NOT NULL,
+    transport_mode_key INT NOT NULL,
     total_kilometers INT,
 
-    PRIMARY KEY (employee_key, departement_key, date_key, location_key),
+    PRIMARY KEY (employee_key, departement_key, date_key, location_key, transport_mode_key),
     FOREIGN KEY (employee_key) REFERENCES DimEmployee(employee_key),
     FOREIGN KEY (departement_key) REFERENCES DimDepartement(departement_key),
     FOREIGN KEY (date_key) REFERENCES DimDate(date_key),
-    FOREIGN KEY (location_key) REFERENCES DimLocation(location_key)
+    FOREIGN KEY (location_key) REFERENCES DimLocation(location_key),
+    FOREIGN KEY (transport_mode_key) REFERENCES DimTransportMode(transport_mode_key)
 );
 GO
+
 
 CREATE TABLE FactCountings (
     counting_point_key INT NOT NULL,
