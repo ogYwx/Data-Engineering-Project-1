@@ -10,7 +10,7 @@ def get_engine():
         data = json.load(file)
     return create_engine(data["connection_string"])
 
-
+# TODO
 # Nog aan te passen test eerst eens uit alles
 
 # DimLocation – nog aanpassen werkt half
@@ -314,10 +314,10 @@ def fill_DimBlueBikeLocation(engine):
     df_location = pd.read_sql("SELECT location_key, latitude, longitude FROM DimLocation", engine)
 
     # Rond af voor merge
-    df['lat_round'] = df['latitude'].round(6)
-    df['lon_round'] = df['longitude'].round(6)
-    df_location['lat_round'] = df_location['latitude'].round(6)
-    df_location['lon_round'] = df_location['longitude'].round(6)
+    df['lat_round'] = pd.to_numeric(df['latitude'], errors='coerce').round(6)
+    df['lon_round'] = pd.to_numeric(df['longitude'], errors='coerce').round(6)
+    df_location['lat_round'] = pd.to_numeric(df_location['latitude'], errors='coerce').round(6)
+    df_location['lon_round'] = pd.to_numeric(df_location['longitude'], errors='coerce').round(6)
 
     df_merged = df.merge(df_location[['location_key', 'lat_round', 'lon_round']], on=['lat_round', 'lon_round'], how='left')
 
@@ -416,13 +416,13 @@ def fill_DimCountingPoint(engine):
         return
 
     df = df.rename(columns={lat_col[0]: 'latitude', lon_col[0]: 'longitude'})
-    df['lat_round'] = df['latitude'].round(6)
-    df['lon_round'] = df['longitude'].round(6)
+    df['lat_round'] = pd.to_numeric(df['latitude'], errors='coerce').round(6)
+    df['lon_round'] = pd.to_numeric(df['longitude'], errors='coerce').round(6)
 
     # --- Stap 1: Voeg ontbrekende locaties toe aan DimLocation ---
     df_location = pd.read_sql("SELECT location_key, latitude, longitude FROM DimLocation", engine)
-    df_location['lat_round'] = df_location['latitude'].round(6)
-    df_location['lon_round'] = df_location['longitude'].round(6)
+    df_location['lat_round'] = pd.to_numeric(df_location['latitude'], errors='coerce').round(6)
+    df_location['lon_round'] = pd.to_numeric(df_location['longitude'], errors='coerce').round(6)
 
     existing_coords = set(zip(df_location['lat_round'], df_location['lon_round']))
     new_mask = df.apply(
@@ -454,8 +454,8 @@ def fill_DimCountingPoint(engine):
 
     # --- Stap 2: Haal alle locaties opnieuw op en koppel ---
     df_location = pd.read_sql("SELECT location_key, latitude, longitude FROM DimLocation", engine)
-    df_location['lat_round'] = df_location['latitude'].round(6)
-    df_location['lon_round'] = df_location['longitude'].round(6)
+    df_location['lat_round'] = pd.to_numeric(df_location['latitude'], errors='coerce').round(6)
+    df_location['lon_round'] = pd.to_numeric(df_location['longitude'], errors='coerce').round(6)
 
     df = df.merge(df_location[['location_key', 'lat_round', 'lon_round']], on=['lat_round', 'lon_round'], how='left')
 
