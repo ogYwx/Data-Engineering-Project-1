@@ -11,19 +11,19 @@ def get_engine():
     return create_engine(data["connection_string"])
 
 
-# Nog aan te passen
+# Nog aan te passen test eerst eens uit alles
 
-# DimLocation – nog aanpassen
-# DimEmployee – nog aanpassen
-# DimCountingPoint – nog aanpassen
+# DimLocation – nog aanpassen werkt half
+# DimEmployee – nog aanpassen werkt half 
+# DimCountingPoint – nog aanpassen werkt half
 
 # Lege tabellen (nog te vullen)
 
-# DimWeatherStation – leeg
-# FactMeteo – leeg
-# FactDepartementHeadCount – leeg
-# FactBikeKilometersEmployee – leeg
-# FactCountings – leeg
+# DimWeatherStation – leeg debuggen
+# FactMeteo – leeg debuggen
+# FactDepartementHeadCount – leeg debuggen
+# FactBikeKilometersEmployee – leeg debuggen
+# FactCountings – leeg debuggen
 
 
 # ===================== DIM TABLES =====================
