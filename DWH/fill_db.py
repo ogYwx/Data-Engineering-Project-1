@@ -10,6 +10,22 @@ def get_engine():
         data = json.load(file)
     return create_engine(data["connection_string"])
 
+
+# Nog aan te passen
+
+# DimLocation – nog aanpassen
+# DimEmployee – nog aanpassen
+# DimCountingPoint – nog aanpassen
+
+# Lege tabellen (nog te vullen)
+
+# DimWeatherStation – leeg
+# FactMeteo – leeg
+# FactDepartementHeadCount – leeg
+# FactBikeKilometersEmployee – leeg
+# FactCountings – leeg
+
+
 # ===================== DIM TABLES =====================
 
 def fill_DimDate(engine):
@@ -71,10 +87,15 @@ def fill_DimLocation(engine):
     """
     all_locations = []
 
-    # 1. Weerstations
+       # 1. Weerstations
     bestand = "data/aws_station.csv"
     if os.path.exists(bestand):
         df = pd.read_csv(bestand)
+        # Parse latitude en longitude uit the_geom kolom: "POINT (lat lon)"
+        if 'the_geom' in df.columns and 'Latitude' not in df.columns:
+            coords = df['the_geom'].str.extract(r'POINT\s*\(\s*([^\s]+)\s+([^\s\)]+)\s*\)')
+            df['Latitude'] = coords[0].astype(float)
+            df['Longitude'] = coords[1].astype(float)
         if 'Latitude' in df.columns and 'Longitude' in df.columns:
             loc = df[['Latitude', 'Longitude']].copy()
             loc = loc.rename(columns={'Latitude': 'latitude', 'Longitude': 'longitude'})
@@ -190,103 +211,90 @@ def fill_DimTransportMode(engine):
 
 
 def fill_DimWeatherStation(engine):
-    """Vul DimWeatherStation met weerstations, gekoppeld aan DimLocation."""
+    """Vul DimWeatherStation met weerstations uit aws_station.csv."""
     bestand = "data/aws_station.csv"
     if not os.path.exists(bestand):
-        print(f"Bestand niet gevonden: {bestand}")
+        print("Geen weerstations CSV bestand gevonden")
         return
 
+    print(f"Bestand gevonden: {os.path.basename(bestand)}")
     df = pd.read_csv(bestand)
     print(f"{len(df)} weerstations ingelezen")
+    print(f"  Kolommen in CSV: {list(df.columns)}")
 
-    # Haal DimLocation op om location_key te koppelen
-    df_location = pd.read_sql("SELECT location_key, latitude, longitude FROM DimLocation", engine)
+    # Parse latitude en longitude uit the_geom kolom: "POINT (lat lon)"
+    if 'the_geom' in df.columns:
+        coords = df['the_geom'].str.extract(r'POINT\s*\(\s*([^\s]+)\s+([^\s\)]+)\s*\)')
+        df['Latitude'] = pd.to_numeric(coords[0], errors='coerce')
+        df['Longitude'] = pd.to_numeric(coords[1], errors='coerce')
 
-    # Rond af om floating point vergelijking te verbeteren
-    df['lat_round'] = df['Latitude'].round(6)
-    df['lon_round'] = df['Longitude'].round(6)
-    df_location['lat_round'] = df_location['latitude'].round(6)
-    df_location['lon_round'] = df_location['longitude'].round(6)
+    # Hernoem kolommen naar wat de database verwacht
+    rename_map = {}
+    for col in df.columns:
+        cl = col.lower().strip()
+        if cl == 'code':
+            rename_map[col] = 'WeatherStationID'
+        elif cl == 'name':
+            rename_map[col] = 'Name'
+        elif cl == 'the_geom':
+            rename_map[col] = 'Point'
+        elif cl == 'altitude':
+            rename_map[col] = 'Altitude'
+    df = df.rename(columns=rename_map)
 
-    df_merged = df.merge(df_location, on=['lat_round', 'lon_round'], how='left')
-
-    if df_merged['location_key'].isna().any():
-        missing = df_merged['location_key'].isna().sum()
-        print(f"WAARSCHUWING: {missing} weerstations konden niet gekoppeld worden aan DimLocation")
-        df_merged = df_merged.dropna(subset=['location_key'])
-
-    df_merged['location_key'] = df_merged['location_key'].astype(int)
-
-    # Bepaal de juiste kolom voor WeatherStationKey
-    key_col = None
-    for candidate in ['code', 'WeatherStationKey', 'station_id', 'id']:
-        if candidate in df_merged.columns:
-            key_col = candidate
-            break
-
-    if key_col is None:
-        print(f"Geen key kolom gevonden. Beschikbare kolommen: {list(df_merged.columns)}")
+    # WeatherStationID is verplicht
+    if 'WeatherStationID' not in df.columns:
+        print("  Geen station code kolom gevonden!")
         return
 
-    # Bouw de finale dataframe
-    point_col = 'point' if 'point' in df_merged.columns else ('Point' if 'Point' in df_merged.columns else None)
-    altitude_col = 'altitude' if 'altitude' in df_merged.columns else ('Altitude' if 'Altitude' in df_merged.columns else None)
-    name_col = 'Name' if 'Name' in df_merged.columns else ('name' if 'name' in df_merged.columns else None)
+    # Genereer WeatherStationKey
+    df['WeatherStationKey'] = range(1, len(df) + 1)
 
-    df_final = pd.DataFrame({
-        'WeatherStationKey': df_merged[key_col],
-        'Name': df_merged[name_col] if name_col else None,
-        'Point': df_merged[point_col] if point_col else None,
-        'location_key': df_merged['location_key'],
-        'Altitude': df_merged[altitude_col] if altitude_col else None
-    })
+    # Selecteer de kolommen voor de database
+    needed = ['WeatherStationKey', 'WeatherStationID', 'Name', 'Point', 'Latitude', 'Longitude', 'Altitude']
+    for col in needed:
+        if col not in df.columns:
+            df[col] = None
+
+    df_final = df[needed].copy()
+    print(f"  Kolommen: {list(df_final.columns)}")
 
     try:
         df_final.to_sql('DimWeatherStation', engine, if_exists='append', index=False)
-        print(f"Gelukt! {len(df_final)} weerstations toegevoegd aan DimWeatherStation")
+        print(f"Gelukt! {len(df_final)} weerstations toegevoegd")
     except Exception as e:
-        print(f"Fout bij wegschrijven DimWeatherStation: {e}")
+        print(f"Fout bij wegschrijven: {e}")
 
 
-def fill_DimDepartment(engine):
-    """Vul DimDepartement met unieke entiteiten uit het headcount bestand."""
-    # Probeer verschillende bestandsnamen
-    mogelijke_bestanden = glob.glob("data/*Aantallen_per_Entiteit*")
-    if not mogelijke_bestanden:
-        # Fallback: probeer uit DWH_HOGENT_mobiliteit.csv
-        bestand = "data/DWH_HOGENT_mobiliteit.csv"
-        if not os.path.exists(bestand):
-            print("Geen bestand gevonden voor DimDepartement")
-            return
-        df = pd.read_csv(bestand, sep=';')
-        if 'Entiteit' in df.columns:
-            df_unique = df[['Entiteit']].drop_duplicates().reset_index(drop=True)
-            df_unique = df_unique.rename(columns={'Entiteit': 'entity'})
-        else:
-            print("Kolom 'Entiteit' niet gevonden")
-            return
-    else:
-        bestand = mogelijke_bestanden[0]
-        print(f"Bestand gevonden: {bestand}")
-        try:
-            df = pd.read_excel(bestand)
-        except Exception:
-            df = pd.read_csv(bestand, sep=';')
 
-        if 'Entiteit' not in df.columns:
-            print(f"Kolom 'Entiteit' niet gevonden. Kolommen: {list(df.columns)}")
-            return
+def fill_DimDepartment(engine):    
+    bestand = "data/20260209_Veerle_Depestele_Aantallen_per_Entiteit.xlsx"
+    if not os.path.exists(bestand):
+        print(f"Bestand niet gevonden: {bestand}")
+        return
+    
+    # lees bestand in
+    try:
+        df = pd.read_excel(bestand)
+        print(f"Excel ingelezen: {len(df)} rijen")
+        print(f"Kolommen: {list(df.columns)}")
+    except Exception as e:
+        print(f"Fout bij inlezen Excel: {e}")
+        return
+    
+    df = df.drop(['aantal'], axis = 1)
+    df_unique = df[['Entiteit']].drop_duplicates().reset_index(drop=True)
+    df_unique = df_unique.rename(columns={'Entiteit': 'entity'})
 
-        df_unique = df[['Entiteit']].drop_duplicates().reset_index(drop=True)
-        df_unique = df_unique.rename(columns={'Entiteit': 'entity'})
-
+    # Voeg departement_key toe
     df_unique['departement_key'] = range(1, len(df_unique) + 1)
-
+    
+    # Data in database steken
     try:
         df_unique.to_sql('DimDepartement', engine, if_exists='append', index=False)
-        print(f"Gelukt! {len(df_unique)} departementen toegevoegd aan DimDepartement")
+        print(f"Gelukt! {len(df_unique)} departementen toegevoegd")
     except Exception as e:
-        print(f"Fout bij wegschrijven DimDepartement: {e}")
+        print(f"Fout bij wegschrijven: {e}")
 
 
 def fill_DimBlueBikeLocation(engine):
@@ -342,17 +350,9 @@ def fill_DimBlueBikeLocation(engine):
 
 
 def fill_DimEmployee(engine):
-    """Vul DimEmployee met werknemers uit het fietsvergoeding bestand."""
-    # Zoek het juiste bestand
-    mogelijke_bestanden = glob.glob("data/fietsvergoeding*") + glob.glob("data/DWH_HOGENT_mobiliteit*")
-    
-    bestand = None
-    for b in mogelijke_bestanden:
-        if os.path.exists(b):
-            bestand = b
-            break
-
-    if bestand is None:
+    """Vul DimEmployee met werknemers uit het mobiliteitsbestand."""
+    bestand = "data/DWH_HOGENT_mobiliteit.csv"
+    if not os.path.exists(bestand):
         print("Geen werknemersbestand gevonden")
         return
 
@@ -361,46 +361,32 @@ def fill_DimEmployee(engine):
     df = pd.read_csv(bestand, sep=';')
     print(f"{len(df)} rijen ingelezen, kolommen: {list(df.columns)}")
 
-    # Zoek de juiste kolommen
-    id_col = None
-    entity_col = None
-    campus_col = None
-    
-    for col in df.columns:
-        col_lower = col.lower()
-        if col_lower == 'id':
-            id_col = col
-        elif col_lower == 'entiteit':
-            entity_col = col
-        elif 'campus' in col_lower or 'hoofdcampus' in col_lower:
-            campus_col = col
-
-    if id_col is None:
-        print(f"Geen ID kolom gevonden. Kolommen: {list(df.columns)}")
+    if 'ResponseId' not in df.columns:
+        print(f"Kolom 'ResponseId' niet gevonden. Kolommen: {list(df.columns)}")
         return
 
-    # Bouw DimEmployee (unieke werknemers)
-    cols_to_use = [id_col]
-    if entity_col:
-        cols_to_use.append(entity_col)
-    if campus_col:
-        cols_to_use.append(campus_col)
+    # Extract nummer uit ResponseId (bijv. 'R_123' → 123) voor employee_key (int)
+    df['employee_key'] = df['ResponseId'].str.extract(r'(\d+)')
+    df['employee_key'] = pd.to_numeric(df['employee_key'], errors='coerce')
+    df = df.dropna(subset=['employee_key'])
+    df['employee_key'] = df['employee_key'].astype(int)
 
-    df_emp = df[cols_to_use].drop_duplicates(subset=[id_col]).reset_index(drop=True)
-
-    rename_map = {id_col: 'employee_key'}
-    if entity_col:
-        rename_map[entity_col] = 'entity'
-    if campus_col:
-        rename_map[campus_col] = 'head_campus'
-
-    df_emp = df_emp.rename(columns=rename_map)
-
-    # Vul ontbrekende kolommen aan
-    if 'entity' not in df_emp.columns:
-        df_emp['entity'] = None
-    if 'head_campus' not in df_emp.columns:
+    # Gebruik Gemeente als head_campus (werkplek bevat numerieke codes, niet bruikbaar)
+    df_emp = df[['employee_key']].copy()
+    
+    if 'Gemeente' in df.columns:
+        df_emp['head_campus'] = df['Gemeente'].values
+    else:
         df_emp['head_campus'] = None
+    
+    # Geen entiteit kolom beschikbaar in dit bestand
+    df_emp['entity'] = None
+
+    # Dedupliceer op employee_key
+    df_emp = df_emp.drop_duplicates(subset=['employee_key']).reset_index(drop=True)
+
+    print(f"Gebruik ResponseId → employee_key (int), head_campus uit Gemeente")
+    print(f"{len(df_emp)} unieke werknemers gevonden")
 
     try:
         df_emp.to_sql('DimEmployee', engine, if_exists='append', index=False)
@@ -411,10 +397,9 @@ def fill_DimEmployee(engine):
 
 def fill_DimCountingPoint(engine):
     """Vul DimCountingPoint met telpalen, gekoppeld aan DimLocation."""
-    bestand = "data/telpalen_loc.csv"
+    bestand = "data/lijst_telpalen.csv"
     if not os.path.exists(bestand):
-        # Fallback
-        bestand = "data/lijst_telpalen.csv"
+        bestand = "data/telpalen_loc.csv"
         if not os.path.exists(bestand):
             print("Geen telpalen bestand gevonden")
             return
@@ -422,35 +407,68 @@ def fill_DimCountingPoint(engine):
     df = pd.read_csv(bestand, sep=';')
     print(f"{len(df)} telpalen ingelezen uit {os.path.basename(bestand)}")
 
-    # Haal DimLocation op
-    df_location = pd.read_sql("SELECT location_key, latitude, longitude FROM DimLocation", engine)
-
-    # Koppel op lat/lon
+    # Controleer of latitude/longitude kolommen bestaan
     lat_col = [c for c in df.columns if c.lower() == 'latitude']
     lon_col = [c for c in df.columns if c.lower() == 'longitude']
 
-    if lat_col and lon_col:
-        df = df.rename(columns={lat_col[0]: 'latitude', lon_col[0]: 'longitude'})
-        df['lat_round'] = df['latitude'].round(6)
-        df['lon_round'] = df['longitude'].round(6)
-        df_location['lat_round'] = df_location['latitude'].round(6)
-        df_location['lon_round'] = df_location['longitude'].round(6)
-
-        df = df.merge(df_location[['location_key', 'lat_round', 'lon_round']], on=['lat_round', 'lon_round'], how='left')
-        
-        if df['location_key'].isna().any():
-            missing = df['location_key'].isna().sum()
-            print(f"WAARSCHUWING: {missing} telpalen niet gekoppeld aan DimLocation")
-            df = df.dropna(subset=['location_key'])
-        
-        df['location_key'] = df['location_key'].astype(int)
-    else:
+    if not lat_col or not lon_col:
         print("WAARSCHUWING: Geen latitude/longitude kolommen gevonden in telpalen bestand")
         return
 
+    df = df.rename(columns={lat_col[0]: 'latitude', lon_col[0]: 'longitude'})
+    df['lat_round'] = df['latitude'].round(6)
+    df['lon_round'] = df['longitude'].round(6)
+
+    # --- Stap 1: Voeg ontbrekende locaties toe aan DimLocation ---
+    df_location = pd.read_sql("SELECT location_key, latitude, longitude FROM DimLocation", engine)
+    df_location['lat_round'] = df_location['latitude'].round(6)
+    df_location['lon_round'] = df_location['longitude'].round(6)
+
+    existing_coords = set(zip(df_location['lat_round'], df_location['lon_round']))
+    new_mask = df.apply(
+        lambda row: (row['lat_round'], row['lon_round']) not in existing_coords, axis=1
+    )
+    df_new_locs = df[new_mask][['latitude', 'longitude', 'lat_round', 'lon_round']].drop_duplicates(
+        subset=['lat_round', 'lon_round']
+    )
+
+    if len(df_new_locs) > 0:
+        next_key = int(df_location['location_key'].max()) + 1 if len(df_location) > 0 else 1
+
+        df_insert = pd.DataFrame({
+            'location_key': range(next_key, next_key + len(df_new_locs)),
+            'latitude': df_new_locs['latitude'].values,
+            'longitude': df_new_locs['longitude'].values,
+            'postal_code': None,
+            'municipality': None,
+            'main_municipality': None,
+            'province': None
+        })
+
+        try:
+            df_insert.to_sql('DimLocation', engine, if_exists='append', index=False)
+            print(f"  {len(df_insert)} nieuwe locaties toegevoegd aan DimLocation voor telpalen")
+        except Exception as e:
+            print(f"  Fout bij toevoegen locaties: {e}")
+            return
+
+    # --- Stap 2: Haal alle locaties opnieuw op en koppel ---
+    df_location = pd.read_sql("SELECT location_key, latitude, longitude FROM DimLocation", engine)
+    df_location['lat_round'] = df_location['latitude'].round(6)
+    df_location['lon_round'] = df_location['longitude'].round(6)
+
+    df = df.merge(df_location[['location_key', 'lat_round', 'lon_round']], on=['lat_round', 'lon_round'], how='left')
+
+    if df['location_key'].isna().any():
+        missing = df['location_key'].isna().sum()
+        print(f"WAARSCHUWING: {missing} telpalen niet gekoppeld aan DimLocation")
+        df = df.dropna(subset=['location_key'])
+
+    df['location_key'] = df['location_key'].astype(int)
+
     # Zoek de ID kolom
     id_col = None
-    for candidate in ['counting_point_id', 'counting_point_key', 'id']:
+    for candidate in ['id', 'counting_point_id', 'counting_point_key']:
         if candidate in df.columns:
             id_col = candidate
             break
@@ -459,13 +477,27 @@ def fill_DimCountingPoint(engine):
         print(f"Geen ID kolom gevonden. Kolommen: {list(df.columns)}")
         return
 
-    # Bouw de finale dataframe
-    df_final = pd.DataFrame({'counting_point_key': df[id_col], 'location_key': df['location_key']})
+    # --- Stap 3: Haal kolomtypes op uit de database ---
+    try:
+        db_columns = pd.read_sql(
+            "SELECT COLUMN_NAME, DATA_TYPE FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'DimCountingPoint'",
+            engine
+        )
+        db_types = dict(zip(db_columns['COLUMN_NAME'], db_columns['DATA_TYPE']))
+        print(f"  Database kolomtypes: {db_types}")
+    except Exception:
+        db_types = {}
 
-    # Voeg optionele kolommen toe
+    # Bouw de finale dataframe - alleen kolommen die in de database bestaan
+    df_final = pd.DataFrame({
+        'counting_point_key': df[id_col].astype(int),
+        'location_key': df['location_key'].astype(int)
+    })
+
+    # Voeg optionele kolommen toe, alleen als ze in de database bestaan
     optional_mappings = {
-        'counting_point_name': ['counting_point_name', 'name'],
-        'first_data': ['first_data'],
+        'counting_point_name': ['name', 'counting_point_name'],
+        'first_data': ['firstData', 'first_data'],
         'granularity': ['granularity'],
         'directional': ['directional'],
         'direction_name': ['direction_name'],
@@ -477,6 +509,10 @@ def fill_DimCountingPoint(engine):
     }
 
     for target_col, source_candidates in optional_mappings.items():
+        # Alleen toevoegen als kolom in database bestaat (of als we geen schema info hebben)
+        if db_types and target_col not in db_types:
+            continue
+
         found = False
         for src in source_candidates:
             if src in df.columns:
@@ -486,8 +522,29 @@ def fill_DimCountingPoint(engine):
         if not found:
             df_final[target_col] = None
 
+    # --- Stap 4: Type conversies op basis van database schema ---
+    for col in df_final.columns:
+        if col not in db_types:
+            continue
+        db_type = db_types[col].lower()
+
+        if db_type in ('int', 'bigint', 'smallint', 'tinyint'):
+            df_final[col] = pd.to_numeric(df_final[col], errors='coerce').astype('Int64')
+        elif db_type in ('float', 'real', 'decimal', 'numeric'):
+            df_final[col] = pd.to_numeric(df_final[col], errors='coerce')
+        elif db_type in ('bit',):
+            df_final[col] = pd.to_numeric(df_final[col], errors='coerce').astype('Int64')
+        elif db_type in ('nvarchar', 'varchar', 'nchar', 'char', 'ntext', 'text'):
+            df_final[col] = df_final[col].astype(str).replace('None', None).replace('nan', None)
+        elif db_type in ('datetime', 'datetime2', 'date'):
+            df_final[col] = pd.to_datetime(df_final[col], errors='coerce')
+
     # Dedupliceer
     df_final = df_final.drop_duplicates(subset=['counting_point_key']).reset_index(drop=True)
+
+    print(f"  {len(df_final)} telpalen klaar om weg te schrijven")
+    print(f"  Kolommen: {list(df_final.columns)}")
+    print(f"  Dtypes:\n{df_final.dtypes}")
 
     try:
         df_final.to_sql('DimCountingPoint', engine, if_exists='append', index=False)
@@ -498,94 +555,86 @@ def fill_DimCountingPoint(engine):
 
 # ===================== FACT TABLES =====================
 
+# nog aanpassen werkt nog niet krijg leeg tabel
 def fill_FactMeteo(engine):
     """Vul FactMeteo met weerdata uit aws_1day.csv."""
     bestand = 'data/aws_1day.csv'
     if not os.path.exists(bestand):
         print(f"Bestand niet gevonden: {bestand}")
         return
+    
+    # csv bestand inlezen — LET OP: komma als separator, niet puntkomma!
+    df = pd.read_csv(bestand, sep=',')
+    print(f"  {len(df)} rijen ingelezen uit {os.path.basename(bestand)}")
 
-    df = pd.read_csv(bestand, sep=';')
-    print(f"{len(df)} meteo records ingelezen")
+    # Verwijder onnodige kolommen
+    df = df.drop(['FID', 'the_geom', 'qc_flags'], axis=1)
 
-    # Verwijder onnodige kolommen indien aanwezig
-    drop_cols = [c for c in ['FID', 'the_geom', 'qc_flags'] if c in df.columns]
-    df = df.drop(drop_cols, axis=1)
+    # Dimensie tabellen ophalen uit database
+    df_weatherstation = pd.read_sql("SELECT WeatherStationKey, WeatherStationID FROM DimWeatherStation", engine)
+    df_date = pd.read_sql("SELECT date_key FROM DimDate", engine)
 
-    # Dimensie tabellen ophalen
-    df_ws = pd.read_sql("SELECT WeatherStationKey FROM DimWeatherStation", engine)
+    # merge factmeteo met DimWeatherStation
+    df['code'] = df['code'].astype(str)
+    df_weatherstation['WeatherStationID'] = df_weatherstation['WeatherStationID'].astype(str)
+    df = df.merge(df_weatherstation, how='inner', left_on="code", right_on="WeatherStationID")
+    print(f"  {len(df)} rijen na merge met DimWeatherStation")
 
-    # Koppel weerstation
-    if 'code' in df.columns:
-        df = df.merge(df_ws, how='inner', left_on='code', right_on='WeatherStationKey')
-    else:
-        print(f"Kolom 'code' niet gevonden. Kolommen: {list(df.columns)}")
+    if len(df) == 0:
+        print("  Geen matches met weerstations!")
         return
 
-    # Timestamp → DateKey en TimeKey
-    if 'Timestamp' not in df.columns:
-        # Zoek alternatief
-        ts_col = [c for c in df.columns if 'timestamp' in c.lower() or 'date' in c.lower()]
-        if ts_col:
-            df = df.rename(columns={ts_col[0]: 'Timestamp'})
-        else:
-            print(f"Geen timestamp kolom gevonden. Kolommen: {list(df.columns)}")
-            return
+    # timestamp converteren naar DateKey en TimeKey
+    df['timestamp'] = df['timestamp'].astype(str)
+    df['DateKey'] = df['timestamp'].str[0:4] + df['timestamp'].str[5:7] + df['timestamp'].str[8:10]
+    df['DateKey'] = df['DateKey'].astype(int)
+    df['TimeKey'] = df['timestamp'].str[11:13] + df['timestamp'].str[14:16] + df['timestamp'].str[17:19]
+    df['TimeKey'] = df['TimeKey'].astype(int)
+    
+    # merge factmeteo met DimDate
+    df = df.merge(df_date, how='inner', left_on=['DateKey'], right_on=['date_key'])
+    print(f"  {len(df)} rijen na merge met DimDate")
 
-    df['DateKey'] = pd.to_datetime(df['Timestamp']).dt.strftime('%Y%m%d').astype(int)
-    df['TimeKey'] = pd.to_datetime(df['Timestamp']).dt.strftime('%H%M').astype(int)
+    if len(df) == 0:
+        print("  Geen matches met DimDate!")
+        return
 
-    # Controleer of DateKey bestaat in DimDate
-    df_date = pd.read_sql("SELECT date_key FROM DimDate", engine)
-    df = df[df['DateKey'].isin(df_date['date_key'])]
+    # verwijder onnodige kolommen
+    drop_cols = ['Name', 'Point', 'Latitude', 'Longitude', 'Altitude', 
+                 'WeatherStationID', 'date_key', 'timestamp', 'code']
+    df = df.drop([c for c in drop_cols if c in df.columns], axis=1)
 
-    # Controleer of TimeKey bestaat in DimTime
-    df_time = pd.read_sql("SELECT time_key FROM DimTime", engine)
-    df = df[df['TimeKey'].isin(df_time['time_key'])]
-
-    # Hernoem kolommen naar DWH namen
-    rename_map = {
-        'precip_quantity': 'PrecipQuantity',
-        'temp_avg': 'TempAvg',
-        'temp_max': 'TempMax',
-        'temp_min': 'TempMin',
-        'temp_grass_pt100_avg': 'TempGrassPt100Avg',
-        'temp_soil_avg': 'TempSoilAvg',
-        'temp_soil_avg_5cm': 'TempSoilAvg5cm',
-        'temp_soil_avg_10cm': 'TempSoilAvg10cm',
-        'temp_soil_avg_20cm': 'TempSoilAvg20cm',
-        'temp_soil_avg_50cm': 'TempSoilAvg50cm',
-        'wind_speed_avg_10m': 'WindSpeed10m',
-        'wind_speed_avg_30m': 'WindSpeedAvg30m',
-        'wind_gusts_speed': 'WindGustsSpeed',
+    # hernoem kolommen — let op: wind_speed_10m (niet avg)
+    df = df.rename(columns={
+        "precip_quantity": "PrecipQuantity", 
+        "temp_avg": "TempAvg", 
+        "temp_max": "TempMax", 
+        'temp_min': 'TempMin', 
+        'temp_grass_pt100_avg': 'TempGrassPt100Avg', 
+        'temp_soil_avg': 'TempSoilAvg', 
+        'temp_soil_avg_5cm': 'TempSoilAvg5cm', 
+        'temp_soil_avg_10cm': 'TempSoilAvg10cm', 
+        'temp_soil_avg_20cm': 'TempSoilAvg20cm', 
+        'temp_soil_avg_50cm': 'TempSoilAvg50cm', 
+        'wind_speed_10m': 'WindSpeedAvg10m',
+        'wind_speed_avg_30m': 'WindSpeedAvg30m', 
+        'wind_gusts_speed': 'WindGustSpeed', 
         'humidity_rel_shelter_avg': 'HumidityRelShelterAvg',
         'pressure': 'Pressure',
-        'sun_duration': 'SunDuration',
-        'short_wave_from_sky_avg': 'ShortWaveFromSkyAvg',
+        'sun_duration': 'SunDuration', 
+        'short_wave_from_sky_avg': 'ShortWaveFromSkyAvg', 
         'sun_int_avg': 'SunIntAvg'
-    }
-    df = df.rename(columns={k: v for k, v in rename_map.items() if k in df.columns})
+    })
 
-    # Selecteer alleen de kolommen die in de tabel bestaan
-    fact_columns = [
-        'DateKey', 'TimeKey', 'WeatherStationKey',
-        'PrecipQuantity', 'TempAvg', 'TempMax', 'TempMin',
-        'TempGrassPt100Avg', 'TempSoilAvg', 'TempSoilAvg5cm',
-        'TempSoilAvg10cm', 'TempSoilAvg20cm', 'TempSoilAvg50cm',
-        'WindSpeed10m', 'WindSpeedAvg30m', 'WindGustsSpeed',
-        'HumidityRelShelterAvg', 'Pressure', 'SunDuration',
-        'ShortWaveFromSkyAvg', 'SunIntAvg'
-    ]
-    available_cols = [c for c in fact_columns if c in df.columns]
-    df_final = df[available_cols]
-
+    print(f"  Finale kolommen: {list(df.columns)}")
+    
     try:
-        df_final.to_sql('FactMeteo', engine, if_exists='append', index=False)
-        print(f"Gelukt! {len(df_final)} records toegevoegd aan FactMeteo")
+        df.to_sql('FactMeteo', engine, if_exists='append', index=False)
+        print(f"Gelukt! {len(df)} records toegevoegd aan FactMeteo")
     except Exception as e:
-        print(f"Fout bij wegschrijven FactMeteo: {e}")
+        print(f"Fout bij wegschrijven: {e}")
 
-
+# nog aanpassen werkt nog niet krijg leeg tabel
 def fill_FactDepartmentHeadCount(engine):
     """Vul FactDepartementHeadCount met headcount per departement per maand."""
     mogelijke_bestanden = glob.glob("data/*Aantallen_per_Entiteit*")
@@ -713,7 +762,7 @@ def fill_FactBlueBikeCounts(engine):
     except Exception as e:
         print(f"Fout bij wegschrijven FactBlueBikeCounts: {e}")
 
-
+# nog aanpassen werkt nog niet krijg leeg tabel
 def fill_FactBikeKilometersEmployee(engine):
     """Vul FactBikeKilometersEmployee met fietskilometers per werknemer."""
     # Zoek het juiste bestand
@@ -812,7 +861,7 @@ def fill_FactBikeKilometersEmployee(engine):
     except Exception as e:
         print(f"Fout bij wegschrijven FactBikeKilometersEmployee: {e}")
 
-
+# nog aanpassen werkt nog niet krijg leeg tabel
 def fill_FactCountings(engine):
     """Vul FactCountings met telgegevens uit telpalen CSV bestanden."""
     # Zoek in meerdere mogelijke locaties
