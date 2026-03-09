@@ -162,8 +162,9 @@ def fill_DimLocation(engine):
     df_all['postal_code'] = pd.to_numeric(df_all['postal_code'], errors='coerce').astype('Int64')
 
     try:
+        df_all = df_all.dropna(subset=["latitude", "longitude"]) # Verwijdert locaties zodner longitude en latitude
         df_all.to_sql('DimLocation', engine, if_exists='append', index=False)
-        print(f"Gelukt! {len(df_all)} locaties toegevoegd aan DimLocation")
+        print(f"Gelukt! {len(df_all)} locaties toegevoegd aan DimLocation") # len(df_all) != aantal rijen toegevoegd
     except Exception as e:
         print(f"Fout bij wegschrijven DimLocation: {e}")
 
@@ -209,7 +210,7 @@ def fill_DimTransportMode(engine):
     except Exception as e:
         print(f"Fout bij wegschrijven DimTransportMode: {e}")
 
-
+# Location_Key I.P.V. 'Longitude' en 'Latitude'
 def fill_DimWeatherStation(engine):
     """Vul DimWeatherStation met weerstations uit aws_station.csv."""
     bestand = "data/aws_station.csv"
@@ -314,11 +315,11 @@ def fill_DimBlueBikeLocation(engine):
     df_location = pd.read_sql("SELECT location_key, latitude, longitude FROM DimLocation", engine)
 
     # Rond af voor merge
-    df['lat_round'] = pd.to_numeric(df['latitude'], errors='coerce').round(6)
-    df['lon_round'] = pd.to_numeric(df['longitude'], errors='coerce').round(6)
-    df_location['lat_round'] = pd.to_numeric(df_location['latitude'], errors='coerce').round(6)
-    df_location['lon_round'] = pd.to_numeric(df_location['longitude'], errors='coerce').round(6)
-
+    df['lat_round'] = pd.to_numeric(df['latitude'], errors='coerce').round(4)
+    df['lon_round'] = pd.to_numeric(df['longitude'], errors='coerce').round(5)
+    df_location['lat_round'] = pd.to_numeric(df_location['latitude'], errors='coerce').round(4)
+    df_location['lon_round'] = pd.to_numeric(df_location['longitude'], errors='coerce').round(5)
+    
     df_merged = df.merge(df_location[['location_key', 'lat_round', 'lon_round']], on=['lat_round', 'lon_round'], how='left')
 
     if df_merged['location_key'].isna().any():

@@ -50,8 +50,8 @@ CREATE TABLE DimTime (
 
 CREATE TABLE DimLocation (
     location_key INT PRIMARY KEY,
-    latitude FLOAT,
-    longitude FLOAT,
+    latitude FLOAT NOT NULL,
+    longitude FLOAT NOT NULL,
     postal_code INT,
     municipality VARCHAR(100),
     main_municipality VARCHAR(100),
