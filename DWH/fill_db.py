@@ -319,7 +319,7 @@ def fill_DimBlueBikeLocation(engine):
     df['lon_round'] = pd.to_numeric(df['longitude'], errors='coerce').round(5)
     df_location['lat_round'] = pd.to_numeric(df_location['latitude'], errors='coerce').round(4)
     df_location['lon_round'] = pd.to_numeric(df_location['longitude'], errors='coerce').round(5)
-    
+
     df_merged = df.merge(df_location[['location_key', 'lat_round', 'lon_round']], on=['lat_round', 'lon_round'], how='left')
 
     if df_merged['location_key'].isna().any():
@@ -352,7 +352,7 @@ def fill_DimBlueBikeLocation(engine):
 
 def fill_DimEmployee(engine):
     """Vul DimEmployee met werknemers uit het mobiliteitsbestand."""
-    bestand = "data/DWH_HOGENT_mobiliteit.csv"
+    bestand = "data/fietsvergoedingen_personeel_HOGENT_2024_2025.csv"
     if not os.path.exists(bestand):
         print("Geen werknemersbestand gevonden")
         return
@@ -362,26 +362,24 @@ def fill_DimEmployee(engine):
     df = pd.read_csv(bestand, sep=';')
     print(f"{len(df)} rijen ingelezen, kolommen: {list(df.columns)}")
 
-    if 'ResponseId' not in df.columns:
-        print(f"Kolom 'ResponseId' niet gevonden. Kolommen: {list(df.columns)}")
+    if 'ID' not in df.columns:
+        print(f"Kolom 'ID' niet gevonden. Kolommen: {list(df.columns)}")
         return
 
-    # Extract nummer uit ResponseId (bijv. 'R_123' → 123) voor employee_key (int)
-    df['employee_key'] = df['ResponseId'].str.extract(r'(\d+)')
-    df['employee_key'] = pd.to_numeric(df['employee_key'], errors='coerce')
+    df['employee_key'] = df['ID']
     df = df.dropna(subset=['employee_key'])
     df['employee_key'] = df['employee_key'].astype(int)
 
     # Gebruik Gemeente als head_campus (werkplek bevat numerieke codes, niet bruikbaar)
     df_emp = df[['employee_key']].copy()
     
-    if 'Gemeente' in df.columns:
-        df_emp['head_campus'] = df['Gemeente'].values
+    if 'Hoofdcampus' in df.columns:
+        df_emp['head_campus'] = df['Hoofdcampus'].values
     else:
         df_emp['head_campus'] = None
     
     # Geen entiteit kolom beschikbaar in dit bestand
-    df_emp['entity'] = None
+    df_emp['entity'] = df['Entiteit']
 
     # Dedupliceer op employee_key
     df_emp = df_emp.drop_duplicates(subset=['employee_key']).reset_index(drop=True)
