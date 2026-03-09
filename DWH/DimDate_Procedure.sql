@@ -60,7 +60,20 @@ BEGIN
         CONCAT('Q', QUARTER(d)),
 
         YEAR(d),
-        YEAR(d)*100 + MONTH(d),
+        CASE MONTHNAME(d)
+            WHEN 'January' THEN CONCAT('jan/', YEAR(d))
+            WHEN 'February' THEN CONCAT('feb/', YEAR(d))
+            WHEN 'March' THEN CONCAT('mrt/', YEAR(d))
+            WHEN 'April' THEN CONCAT('apr/', YEAR(d))
+            WHEN 'May' THEN CONCAT('mei/', YEAR(d))
+            WHEN 'June' THEN CONCAT('jun/', YEAR(d))
+            WHEN 'July' THEN CONCAT('jul/', YEAR(d))
+            WHEN 'August' THEN CONCAT('aug/', YEAR(d))
+            WHEN 'September' THEN CONCAT('sep/', YEAR(d))
+            WHEN 'October' THEN CONCAT('okt/', YEAR(d))
+            WHEN 'November' THEN CONCAT('nov/', YEAR(d))
+            WHEN 'December' THEN CONCAT('dec/', YEAR(d))
+        END,
         MONTH(d)*10000 + YEAR(d),
 
         CASE 

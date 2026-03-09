@@ -13,16 +13,10 @@ def get_engine():
 # TODO
 # Nog aan te passen test eerst eens uit alles
 
-# DimLocation – nog aanpassen werkt half
-# DimEmployee – nog aanpassen werkt half 
 # DimCountingPoint – nog aanpassen werkt half
 
 # Lege tabellen (nog te vullen)
 
-# DimWeatherStation – leeg debuggen
-# FactMeteo – leeg debuggen
-# FactDepartementHeadCount – leeg debuggen
-# FactBikeKilometersEmployee – leeg debuggen
 # FactCountings – leeg debuggen
 
 
@@ -99,10 +93,10 @@ def fill_DimLocation(engine):
         if 'Latitude' in df.columns and 'Longitude' in df.columns:
             loc = df[['Latitude', 'Longitude']].copy()
             loc = loc.rename(columns={'Latitude': 'latitude', 'Longitude': 'longitude'})
-            loc['postal_code'] = None
-            loc['municipality'] = None
-            loc['main_municipality'] = None
-            loc['province'] = None
+            loc['postal_code'] = df['postcode']
+            loc['municipality'] = df['gemeente']
+            loc['main_municipality'] = df['gemeente']
+            loc['province'] = df['provincie']
             all_locations.append(loc)
             print(f"  - {len(loc)} locaties uit aws_station.csv")
 
@@ -210,7 +204,7 @@ def fill_DimTransportMode(engine):
     except Exception as e:
         print(f"Fout bij wegschrijven DimTransportMode: {e}")
 
-# Location_Key I.P.V. 'Longitude' en 'Latitude'
+
 def fill_DimWeatherStation(engine):
     """Vul DimWeatherStation met weerstations uit aws_station.csv."""
     bestand = "data/aws_station.csv"
@@ -223,21 +217,15 @@ def fill_DimWeatherStation(engine):
     print(f"{len(df)} weerstations ingelezen")
     print(f"  Kolommen in CSV: {list(df.columns)}")
 
-    # Parse latitude en longitude uit the_geom kolom: "POINT (lat lon)"
-    if 'the_geom' in df.columns:
-        coords = df['the_geom'].str.extract(r'POINT\s*\(\s*([^\s]+)\s+([^\s\)]+)\s*\)')
-        df['Latitude'] = pd.to_numeric(coords[0], errors='coerce')
-        df['Longitude'] = pd.to_numeric(coords[1], errors='coerce')
+    df_location = pd.read_sql("SELECT location_key, latitude, longitude FROM DimLocation", engine)
+    df = df.merge(df_location, how='inner', left_on=['Latitude', 'Longitude'], right_on=['latitude', 'longitude'])
+    df = df.drop(['Latitude', 'Longitude', 'latitude', 'longitude'], axis=1)
 
     # Hernoem kolommen naar wat de database verwacht
     rename_map = {}
     for col in df.columns:
         cl = col.lower().strip()
-        if cl == 'code':
-            rename_map[col] = 'WeatherStationID'
-        elif cl == 'name':
-            rename_map[col] = 'Name'
-        elif cl == 'the_geom':
+        if cl == 'point':
             rename_map[col] = 'Point'
         elif cl == 'altitude':
             rename_map[col] = 'Altitude'
@@ -252,7 +240,7 @@ def fill_DimWeatherStation(engine):
     df['WeatherStationKey'] = range(1, len(df) + 1)
 
     # Selecteer de kolommen voor de database
-    needed = ['WeatherStationKey', 'WeatherStationID', 'Name', 'Point', 'Latitude', 'Longitude', 'Altitude']
+    needed = ['WeatherStationKey', 'WeatherStationID', 'Name', 'Point', 'location_key', 'Altitude']
     for col in needed:
         if col not in df.columns:
             df[col] = None
@@ -265,7 +253,6 @@ def fill_DimWeatherStation(engine):
         print(f"Gelukt! {len(df_final)} weerstations toegevoegd")
     except Exception as e:
         print(f"Fout bij wegschrijven: {e}")
-
 
 
 def fill_DimDepartment(engine):    
@@ -394,7 +381,7 @@ def fill_DimEmployee(engine):
         print(f"Fout bij wegschrijven DimEmployee: {e}")
 
 
-def fill_DimCountingPoint(engine):
+def fill_DimCountingPoint(engine): # Staat niet in Toelichting Sprint 1
     """Vul DimCountingPoint met telpalen, gekoppeld aan DimLocation."""
     bestand = "data/lijst_telpalen.csv"
     if not os.path.exists(bestand):
@@ -415,13 +402,13 @@ def fill_DimCountingPoint(engine):
         return
 
     df = df.rename(columns={lat_col[0]: 'latitude', lon_col[0]: 'longitude'})
-    df['lat_round'] = pd.to_numeric(df['latitude'], errors='coerce').round(6)
-    df['lon_round'] = pd.to_numeric(df['longitude'], errors='coerce').round(6)
+    df['lat_round'] = pd.to_numeric(df['latitude'], errors='coerce').round(4)
+    df['lon_round'] = pd.to_numeric(df['longitude'], errors='coerce').round(5)
 
     # --- Stap 1: Voeg ontbrekende locaties toe aan DimLocation ---
     df_location = pd.read_sql("SELECT location_key, latitude, longitude FROM DimLocation", engine)
-    df_location['lat_round'] = pd.to_numeric(df_location['latitude'], errors='coerce').round(6)
-    df_location['lon_round'] = pd.to_numeric(df_location['longitude'], errors='coerce').round(6)
+    df_location['lat_round'] = pd.to_numeric(df_location['latitude'], errors='coerce').round(4)
+    df_location['lon_round'] = pd.to_numeric(df_location['longitude'], errors='coerce').round(5)
 
     existing_coords = set(zip(df_location['lat_round'], df_location['lon_round']))
     new_mask = df.apply(
@@ -453,8 +440,8 @@ def fill_DimCountingPoint(engine):
 
     # --- Stap 2: Haal alle locaties opnieuw op en koppel ---
     df_location = pd.read_sql("SELECT location_key, latitude, longitude FROM DimLocation", engine)
-    df_location['lat_round'] = pd.to_numeric(df_location['latitude'], errors='coerce').round(6)
-    df_location['lon_round'] = pd.to_numeric(df_location['longitude'], errors='coerce').round(6)
+    df_location['lat_round'] = pd.to_numeric(df_location['latitude'], errors='coerce').round(4)
+    df_location['lon_round'] = pd.to_numeric(df_location['longitude'], errors='coerce').round(5)
 
     df = df.merge(df_location[['location_key', 'lat_round', 'lon_round']], on=['lat_round', 'lon_round'], how='left')
 
@@ -554,7 +541,6 @@ def fill_DimCountingPoint(engine):
 
 # ===================== FACT TABLES =====================
 
-# nog aanpassen werkt nog niet krijg leeg tabel
 def fill_FactMeteo(engine):
     """Vul FactMeteo met weerdata uit aws_1day.csv."""
     bestand = 'data/aws_1day.csv'
@@ -572,6 +558,7 @@ def fill_FactMeteo(engine):
     # Dimensie tabellen ophalen uit database
     df_weatherstation = pd.read_sql("SELECT WeatherStationKey, WeatherStationID FROM DimWeatherStation", engine)
     df_date = pd.read_sql("SELECT date_key FROM DimDate", engine)
+    df_time = pd.read_sql("SELECT time_key FROM DimTime", engine)
 
     # merge factmeteo met DimWeatherStation
     df['code'] = df['code'].astype(str)
@@ -594,13 +581,17 @@ def fill_FactMeteo(engine):
     df = df.merge(df_date, how='inner', left_on=['DateKey'], right_on=['date_key'])
     print(f"  {len(df)} rijen na merge met DimDate")
 
+    # merge factmeteo met DimTime
+    df = df.merge(df_time, how='inner', left_on=['TimeKey'], right_on=['time_key'])
+    print(f"  {len(df)} rijen na merge met DimTime")
+
     if len(df) == 0:
         print("  Geen matches met DimDate!")
         return
 
     # verwijder onnodige kolommen
     drop_cols = ['Name', 'Point', 'Latitude', 'Longitude', 'Altitude', 
-                 'WeatherStationID', 'date_key', 'timestamp', 'code']
+                 'WeatherStationID', 'date_key', 'time_key', 'timestamp', 'code']
     df = df.drop([c for c in drop_cols if c in df.columns], axis=1)
 
     # hernoem kolommen — let op: wind_speed_10m (niet avg)
@@ -615,9 +606,9 @@ def fill_FactMeteo(engine):
         'temp_soil_avg_10cm': 'TempSoilAvg10cm', 
         'temp_soil_avg_20cm': 'TempSoilAvg20cm', 
         'temp_soil_avg_50cm': 'TempSoilAvg50cm', 
-        'wind_speed_10m': 'WindSpeedAvg10m',
+        'wind_speed_10m': 'WindSpeed10m',
         'wind_speed_avg_30m': 'WindSpeedAvg30m', 
-        'wind_gusts_speed': 'WindGustSpeed', 
+        'wind_gusts_speed': 'WindGustsSpeed', 
         'humidity_rel_shelter_avg': 'HumidityRelShelterAvg',
         'pressure': 'Pressure',
         'sun_duration': 'SunDuration', 
@@ -633,7 +624,7 @@ def fill_FactMeteo(engine):
     except Exception as e:
         print(f"Fout bij wegschrijven: {e}")
 
-# nog aanpassen werkt nog niet krijg leeg tabel
+
 def fill_FactDepartmentHeadCount(engine):
     """Vul FactDepartementHeadCount met headcount per departement per maand."""
     mogelijke_bestanden = glob.glob("data/*Aantallen_per_Entiteit*")
@@ -738,16 +729,14 @@ def fill_FactBlueBikeCounts(engine):
     df = df[df['time_key'].isin(geldige_times['time_key'])]
 
     # Bouw de finale dataframe
-    # Controleer welke kolommen beschikbaar zijn voor bikes
-    bikes_col = 'bikes_available' if 'bikes_available' in df.columns else None
 
     df_final = pd.DataFrame({
         'date_key': df['date_key'],
         'time_key': df['time_key'],
         'blue_bikes_location_key': df['id'],
-        'blue_bikes_available': df[bikes_col] if bikes_col else 0,
-        'e_bikes_available': 0,  # Geen e-bike data in het CSV
-        'total_bikes_available': df[bikes_col] if bikes_col else 0
+        'blue_bikes_available': df['blue_bikes_available'],
+        'e_bikes_available': df['e_bikes_available'],
+        'total_bikes_available': df['total_bikes_available']
     })
 
     # Dedupliceer
@@ -761,16 +750,12 @@ def fill_FactBlueBikeCounts(engine):
     except Exception as e:
         print(f"Fout bij wegschrijven FactBlueBikeCounts: {e}")
 
-# nog aanpassen werkt nog niet krijg leeg tabel
+
 def fill_FactBikeKilometersEmployee(engine):
     """Vul FactBikeKilometersEmployee met fietskilometers per werknemer."""
-    # Zoek het juiste bestand
-    mogelijke = glob.glob("data/fietsvergoeding*") + glob.glob("data/DWH_HOGENT_mobiliteit*")
-    bestand = None
-    for b in mogelijke:
-        if os.path.exists(b):
-            bestand = b
-            break
+
+    csv_files = glob.glob("data/fietsvergoedingen_personeel_HOGENT_*.csv")
+    bestand = max(csv_files, key=os.path.getctime)
 
     if bestand is None:
         print("Geen fietsvergoeding bestand gevonden")
@@ -818,10 +803,11 @@ def fill_FactBikeKilometersEmployee(engine):
         df_loc['postal_code'] = df_loc['postal_code'].astype('Int64')
         df = df.merge(df_loc, how='inner', left_on=postcode_col[0], right_on='postal_code')
 
+    df[id_col[0]] = pd.to_numeric(df[id_col[0]], errors='coerce')
     df = df[df[id_col[0]].isin(df_emp['employee_key'])]
 
     if periode_col:
-        df[periode_col[0]] = pd.to_numeric(df[periode_col[0]], errors='coerce')
+        df['periode'] = df['periode'].str[0:4] + '20' + df['periode'].str[4:6]
         # Neem unieke date_key per month_year
         df_date_first = df_date.groupby('month_year')['date_key'].first().reset_index()
         df = df.merge(df_date_first, how='inner', left_on=periode_col[0], right_on='month_year')
@@ -860,8 +846,9 @@ def fill_FactBikeKilometersEmployee(engine):
     except Exception as e:
         print(f"Fout bij wegschrijven FactBikeKilometersEmployee: {e}")
 
+
 # nog aanpassen werkt nog niet krijg leeg tabel
-def fill_FactCountings(engine):
+def fill_FactCountings(engine): # Staat niet in Toelichting Sprint 1
     """Vul FactCountings met telgegevens uit telpalen CSV bestanden."""
     # Zoek in meerdere mogelijke locaties
     bestanden = glob.glob('data/*telpalen*.csv') + glob.glob('data/data-telpalen/*.csv')

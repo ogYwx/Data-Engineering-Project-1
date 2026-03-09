@@ -34,7 +34,7 @@ CREATE TABLE DimDate (
     month_of_quarter INT,
     quarter_name VARCHAR(20),
     year INT,
-    month_year INT,
+    month_year VARCHAR(8),
     MMYYYY INT,
     is_holiday TINYINT(1)
 );
@@ -99,7 +99,7 @@ CREATE TABLE DimCountingPoint (
     counting_point_name VARCHAR(50),
     location_key INT NOT NULL,
     first_data VARCHAR(50),
-    granularity FLOAT,
+    granularity VARCHAR(10),
     directional FLOAT,
     direction_name VARCHAR(10),
     direction_name_in VARCHAR(10),
@@ -130,7 +130,7 @@ CREATE TABLE FactMeteo (
     WindGustsSpeed FLOAT,
     HumidityRelShelterAvg FLOAT,
     Pressure FLOAT,
-    SunDuration TIME,
+    SunDuration FLOAT,
     ShortWaveFromSkyAvg FLOAT,
     SunIntAvg FLOAT,
     PRIMARY KEY (DateKey, TimeKey, WeatherStationKey),
