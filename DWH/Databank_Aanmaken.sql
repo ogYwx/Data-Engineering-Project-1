@@ -66,6 +66,7 @@ CREATE TABLE DimTransportMode (
 
 CREATE TABLE DimWeatherStation (
     WeatherStationKey INT PRIMARY KEY,
+    WeatherStationID INT,
     Name VARCHAR(50),
     Point VARCHAR(100),
     location_key INT NOT NULL,
