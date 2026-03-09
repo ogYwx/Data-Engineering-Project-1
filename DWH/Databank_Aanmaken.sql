@@ -65,10 +65,10 @@ CREATE TABLE DimTransportMode (
 );
 
 CREATE TABLE DimWeatherStation (
-    WeatherStationKey INT PRIMARY KEY,
+    WeatherStationKey VARCHAR(30) PRIMARY KEY,
     WeatherStationID INT,
     Name VARCHAR(50),
-    Point VARCHAR(100),
+    Point VARCHAR(50),
     location_key INT NOT NULL,
     Altitude FLOAT,
     FOREIGN KEY (location_key) REFERENCES DimLocation(location_key)
@@ -114,7 +114,7 @@ CREATE TABLE DimCountingPoint (
 CREATE TABLE FactMeteo (
     DateKey INT NOT NULL,
     TimeKey INT NOT NULL,
-    WeatherStationKey INT NOT NULL,
+    WeatherStationKey VARCHAR(30) NOT NULL,
     PrecipQuantity INT,
     TempAvg FLOAT,
     TempMax FLOAT,
