@@ -10,16 +10,6 @@ def get_engine():
         data = json.load(file)
     return create_engine(data["connection_string"])
 
-# TODO
-# Nog aan te passen test eerst eens uit alles
-
-# DimCountingPoint – nog aanpassen werkt half
-
-# Lege tabellen (nog te vullen)
-
-# FactCountings – leeg debuggen
-
-
 # ===================== DIM TABLES =====================
 
 def fill_DimDate(engine):
@@ -381,8 +371,10 @@ def fill_DimEmployee(engine):
         print(f"Fout bij wegschrijven DimEmployee: {e}")
 
 
-def fill_DimCountingPoint(engine): # Staat niet in Toelichting Sprint 1
+def fill_DimCountingPoint(engine):
     """Vul DimCountingPoint met telpalen, gekoppeld aan DimLocation."""
+    
+    # Zoek en lees het telpalen bestand in
     bestand = "data/lijst_telpalen.csv"
     if not os.path.exists(bestand):
         bestand = "data/telpalen_loc.csv"
@@ -393,23 +385,84 @@ def fill_DimCountingPoint(engine): # Staat niet in Toelichting Sprint 1
     df = pd.read_csv(bestand, sep=';')
     print(f"{len(df)} telpalen ingelezen uit {os.path.basename(bestand)}")
 
-    # Controleer of latitude/longitude kolommen bestaan
+    # === Richtingen ophalen uit de aparte telbestanden ===
+    telpalen_map = "data-telpalen"
+    richtingen = {}
+
+    if os.path.exists(telpalen_map):
+        telpalen_bestanden = glob.glob(os.path.join(telpalen_map, "*.csv"))
+        print(f"  {len(telpalen_bestanden)} telpalen bestanden gevonden in {telpalen_map}")
+
+        for bestand_pad in telpalen_bestanden:
+            try:
+                # Lees alleen de eerste rij (bevat de vaste richtingen)
+                df_tel = pd.read_csv(bestand_pad, nrows=1)
+                if not df_tel.empty:
+                    # Haal ID uit bestandsnaam (laatste deel na underscore)
+                    bestandsnaam = os.path.basename(bestand_pad).replace('.csv', '')
+                    telpunt_id = bestandsnaam.split('_')[-1] if '_' in bestandsnaam else bestandsnaam
+
+                    # Sla de richtingen op in een dictionary met het ID als key
+                    richtingen[telpunt_id] = {
+                        'direction_name_in': df_tel['directionNameIN'].iloc[0] if 'directionNameIN' in df_tel.columns else None,
+                        'direction_name_out': df_tel['directionNameOUT'].iloc[0] if 'directionNameOUT' in df_tel.columns else None
+                    }
+            except Exception as e:
+                print(f"    Fout bij lezen {bestand_pad}: {e}")
+
+        print(f"  Richtingen gevonden voor {len(richtingen)} telpalen")
+    else:
+        print(f"  Map {telpalen_map} niet gevonden")
+
+    # === Voeg de richtingen toe aan de hoofddataset ===
+    # Zoek de ID kolom (kan verschillende namen hebben)
+    id_col = None
+    for candidate in ['id', 'counting_point_id', 'counting_point_key']:
+        if candidate in df.columns:
+            id_col = candidate
+            break
+
+    if id_col and richtingen:
+        # Map de richtingen op basis van het ID
+        df['direction_name_in'] = df[id_col].astype(str).map(
+            {k: v['direction_name_in'] for k, v in richtingen.items()}
+        )
+        df['direction_name_out'] = df[id_col].astype(str).map(
+            {k: v['direction_name_out'] for k, v in richtingen.items()}
+        )
+        
+        gevonden_in = df['direction_name_in'].notna().sum()
+        gevonden_out = df['direction_name_out'].notna().sum()
+        print(f"  Richtingen toegevoegd: {gevonden_in} direction_name_in, {gevonden_out} direction_name_out")
+    else:
+        print("  Geen richtingen kunnen koppelen")
+        # Voeg lege kolommen toe
+        if 'direction_name_in' not in df.columns:
+            df['direction_name_in'] = None
+        if 'direction_name_out' not in df.columns:
+            df['direction_name_out'] = None
+
+    # === Coördinaten voorbereiden voor locatiekoppeling ===
+    # Vind de latitude/longitude kolommen
     lat_col = [c for c in df.columns if c.lower() == 'latitude']
     lon_col = [c for c in df.columns if c.lower() == 'longitude']
 
     if not lat_col or not lon_col:
-        print("WAARSCHUWING: Geen latitude/longitude kolommen gevonden in telpalen bestand")
+        print("WAARSCHUWING: Geen latitude/longitude kolommen gevonden")
         return
 
     df = df.rename(columns={lat_col[0]: 'latitude', lon_col[0]: 'longitude'})
+    # Rond af voor betere matching met DimLocation
     df['lat_round'] = pd.to_numeric(df['latitude'], errors='coerce').round(4)
     df['lon_round'] = pd.to_numeric(df['longitude'], errors='coerce').round(5)
 
-    # --- Stap 1: Voeg ontbrekende locaties toe aan DimLocation ---
+    # === Voeg ontbrekende locaties toe aan DimLocation ===
+    # Haal bestaande locaties op
     df_location = pd.read_sql("SELECT location_key, latitude, longitude FROM DimLocation", engine)
     df_location['lat_round'] = pd.to_numeric(df_location['latitude'], errors='coerce').round(4)
     df_location['lon_round'] = pd.to_numeric(df_location['longitude'], errors='coerce').round(5)
 
+    # Zoek nieuwe locaties die nog niet in DimLocation zitten
     existing_coords = set(zip(df_location['lat_round'], df_location['lon_round']))
     new_mask = df.apply(
         lambda row: (row['lat_round'], row['lon_round']) not in existing_coords, axis=1
@@ -418,6 +471,7 @@ def fill_DimCountingPoint(engine): # Staat niet in Toelichting Sprint 1
         subset=['lat_round', 'lon_round']
     )
 
+    # Voeg nieuwe locaties toe aan DimLocation
     if len(df_new_locs) > 0:
         next_key = int(df_location['location_key'].max()) + 1 if len(df_location) > 0 else 1
 
@@ -433,18 +487,21 @@ def fill_DimCountingPoint(engine): # Staat niet in Toelichting Sprint 1
 
         try:
             df_insert.to_sql('DimLocation', engine, if_exists='append', index=False)
-            print(f"  {len(df_insert)} nieuwe locaties toegevoegd aan DimLocation voor telpalen")
+            print(f"  {len(df_insert)} nieuwe locaties toegevoegd aan DimLocation")
         except Exception as e:
             print(f"  Fout bij toevoegen locaties: {e}")
             return
 
-    # --- Stap 2: Haal alle locaties opnieuw op en koppel ---
+    # === Koppel de juiste location_key aan elke telpaal ===
+    # Haal alle locaties opnieuw op (met de nieuwe)
     df_location = pd.read_sql("SELECT location_key, latitude, longitude FROM DimLocation", engine)
     df_location['lat_round'] = pd.to_numeric(df_location['latitude'], errors='coerce').round(4)
     df_location['lon_round'] = pd.to_numeric(df_location['longitude'], errors='coerce').round(5)
 
+    # Merge om location_key toe te voegen
     df = df.merge(df_location[['location_key', 'lat_round', 'lon_round']], on=['lat_round', 'lon_round'], how='left')
 
+    # Verwijder telpalen die niet gekoppeld konden worden
     if df['location_key'].isna().any():
         missing = df['location_key'].isna().sum()
         print(f"WAARSCHUWING: {missing} telpalen niet gekoppeld aan DimLocation")
@@ -452,7 +509,7 @@ def fill_DimCountingPoint(engine): # Staat niet in Toelichting Sprint 1
 
     df['location_key'] = df['location_key'].astype(int)
 
-    # Zoek de ID kolom
+    # Zoek opnieuw de ID kolom (voor de primary key)
     id_col = None
     for candidate in ['id', 'counting_point_id', 'counting_point_key']:
         if candidate in df.columns:
@@ -463,7 +520,7 @@ def fill_DimCountingPoint(engine): # Staat niet in Toelichting Sprint 1
         print(f"Geen ID kolom gevonden. Kolommen: {list(df.columns)}")
         return
 
-    # --- Stap 3: Haal kolomtypes op uit de database ---
+    # === Haal database schema op voor type conversies ===
     try:
         db_columns = pd.read_sql(
             "SELECT COLUMN_NAME, DATA_TYPE FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'DimCountingPoint'",
@@ -474,19 +531,18 @@ def fill_DimCountingPoint(engine): # Staat niet in Toelichting Sprint 1
     except Exception:
         db_types = {}
 
-    # Bouw de finale dataframe - alleen kolommen die in de database bestaan
+    # === Bouw de finale dataframe met alleen de nodige kolommen ===
     df_final = pd.DataFrame({
         'counting_point_key': df[id_col].astype(int),
         'location_key': df['location_key'].astype(int)
     })
 
-    # Voeg optionele kolommen toe, alleen als ze in de database bestaan
+    # Voeg optionele kolommen toe als ze bestaan in de data
     optional_mappings = {
         'counting_point_name': ['name', 'counting_point_name'],
         'first_data': ['firstData', 'first_data'],
         'granularity': ['granularity'],
         'directional': ['directional'],
-        'direction_name': ['direction_name'],
         'direction_name_in': ['direction_name_in'],
         'direction_name_out': ['direction_name_out'],
         'domain_id': ['domain_id'],
@@ -495,7 +551,7 @@ def fill_DimCountingPoint(engine): # Staat niet in Toelichting Sprint 1
     }
 
     for target_col, source_candidates in optional_mappings.items():
-        # Alleen toevoegen als kolom in database bestaat (of als we geen schema info hebben)
+        # Sla over als de kolom niet in de database bestaat
         if db_types and target_col not in db_types:
             continue
 
@@ -508,7 +564,7 @@ def fill_DimCountingPoint(engine): # Staat niet in Toelichting Sprint 1
         if not found:
             df_final[target_col] = None
 
-    # --- Stap 4: Type conversies op basis van database schema ---
+    # === Converteer kolommen naar juiste datatype ===
     for col in df_final.columns:
         if col not in db_types:
             continue
@@ -525,13 +581,13 @@ def fill_DimCountingPoint(engine): # Staat niet in Toelichting Sprint 1
         elif db_type in ('datetime', 'datetime2', 'date'):
             df_final[col] = pd.to_datetime(df_final[col], errors='coerce')
 
-    # Dedupliceer
+    # Verwijder eventuele duplicaten
     df_final = df_final.drop_duplicates(subset=['counting_point_key']).reset_index(drop=True)
 
     print(f"  {len(df_final)} telpalen klaar om weg te schrijven")
     print(f"  Kolommen: {list(df_final.columns)}")
-    print(f"  Dtypes:\n{df_final.dtypes}")
 
+    # === Schrijf weg naar de database ===
     try:
         df_final.to_sql('DimCountingPoint', engine, if_exists='append', index=False)
         print(f"Gelukt! {len(df_final)} telpalen toegevoegd aan DimCountingPoint")
@@ -847,86 +903,97 @@ def fill_FactBikeKilometersEmployee(engine):
         print(f"Fout bij wegschrijven FactBikeKilometersEmployee: {e}")
 
 
-# nog aanpassen werkt nog niet krijg leeg tabel
-def fill_FactCountings(engine): # Staat niet in Toelichting Sprint 1
+def fill_FactCountings(engine): 
     """Vul FactCountings met telgegevens uit telpalen CSV bestanden."""
-    # Zoek in meerdere mogelijke locaties
-    bestanden = glob.glob('data/*telpalen*.csv') + glob.glob('data/data-telpalen/*.csv')
+    import datetime
     
-    if not bestanden:
+    telpalen_map = "data-telpalen"
+    
+    # Controleer of de map bestaat
+    if not os.path.exists(telpalen_map):
+        print(f"Map {telpalen_map} niet gevonden")
+        return
+    
+    # Vind alle CSV bestanden in de map
+    telpalen_bestanden = glob.glob(os.path.join(telpalen_map, "*.csv"))
+    print(f"{len(telpalen_bestanden)} telpalen bestanden gevonden in {telpalen_map}")
+    
+    if not telpalen_bestanden:
         print("Geen telpalen data bestanden gevonden")
         return
 
-    dfs = []
-    for f in bestanden:
+    # Lees alle telpalen bestanden in
+    dfs_met_key = []
+    for bestand in telpalen_bestanden:
         try:
             # Sla locatie/metadata bestanden over
-            basename = os.path.basename(f).lower()
+            basename = os.path.basename(bestand).lower()
             if 'loc' in basename or 'lijst' in basename:
                 continue
-            df_temp = pd.read_csv(f, sep=';')
-            dfs.append(df_temp)
-            print(f"  - {len(df_temp)} rijen uit {os.path.basename(f)}")
+                
+            df_temp = pd.read_csv(bestand, sep=',')
+            
+            # Haal het ID uit de bestandsnaam (laatste deel na underscore)
+            bestandsnaam = os.path.basename(bestand).replace('.csv', '')
+            telpunt_id = bestandsnaam.split('_')[-1] if '_' in bestandsnaam else bestandsnaam
+            
+            # Voeg de foreign key toe aan de data
+            df_temp['counting_point_key'] = int(telpunt_id)
+            dfs_met_key.append(df_temp)
+            print(f"  - {len(df_temp)} rijen uit {os.path.basename(bestand)}")
         except Exception as e:
-            print(f"Fout bij inlezen {os.path.basename(f)}: {e}")
+            print(f"Fout bij inlezen {os.path.basename(bestand)}: {e}")
 
-    if not dfs:
+    if not dfs_met_key:
         print("Geen bruikbare telpalen data gevonden")
         return
 
-    df = pd.concat(dfs, ignore_index=True)
+    # Combineer alle bestanden tot één dataframe
+    df = pd.concat(dfs_met_key, ignore_index=True)
     print(f"Totaal: {len(df)} tellingen ingelezen")
-
-    # Zoek de juiste kolommen
-    col_map = {}
-    for col in df.columns:
-        col_lower = col.lower()
-        if 'counting_point' in col_lower and ('id' in col_lower or 'key' in col_lower):
-            col_map[col] = 'counting_point_key'
-        elif col_lower == 'date_key' or col_lower == 'date':
-            col_map[col] = 'date_key'
-        elif 'direction_in' in col_lower:
-            col_map[col] = 'direction_in_counts'
-        elif 'direction_out' in col_lower:
-            col_map[col] = 'direction_out_counts'
-        elif 'total' in col_lower:
-            col_map[col] = 'total_counts'
-
-    df = df.rename(columns=col_map)
-
-    # Controleer verplichte kolommen
-    if 'counting_point_key' not in df.columns or 'date_key' not in df.columns:
-        print(f"Verplichte kolommen ontbreken. Beschikbaar: {list(df.columns)}")
-        return
-
-    # Filter negatieve waarden
-    if 'total_counts' in df.columns:
-        df = df[df['total_counts'] >= 0]
-
-    # Filter toekomstige datums
+    
+    # Hernoem kolommen naar database namen
+    kolom_mapping = {
+        'date_registration': 'date_key',
+        'directionINCounts': 'direction_in_counts',
+        'directionOUTCounts': 'direction_out_counts',
+        'totalCounts': 'total_counts'
+    }
+    df = df.rename(columns=kolom_mapping)
+    
+    # Zet datum om naar het juiste formaat (YYYYMMDD)
+    df['date_key'] = pd.to_datetime(df['date_key']).dt.strftime('%Y%m%d').astype(int)
+    
+    # Verwijder negatieve tellingen (foutieve data)
+    for col in ['direction_in_counts', 'direction_out_counts', 'total_counts']:
+        if col in df.columns:
+            df = df[df[col] >= 0]
+    
+    # Verwijder toekomstige datums (kan niet)
     vandaag = int(datetime.datetime.today().strftime('%Y%m%d'))
-    df['date_key'] = pd.to_numeric(df['date_key'], errors='coerce')
-    df = df.dropna(subset=['date_key'])
-    df['date_key'] = df['date_key'].astype(int)
     df = df[df['date_key'] <= vandaag]
-
-    # Foreign key validatie
+    
+    # Controleer of foreign keys bestaan in de dimensietabellen
     geldige_palen = pd.read_sql("SELECT counting_point_key FROM DimCountingPoint", engine)
     geldige_dates = pd.read_sql("SELECT date_key FROM DimDate", engine)
+    
     df = df[df['counting_point_key'].isin(geldige_palen['counting_point_key'])]
     df = df[df['date_key'].isin(geldige_dates['date_key'])]
-
-    # Selecteer kolommen
+    
+    # Selecteer alleen de kolommen die in de database tabel passen
     fact_cols = ['counting_point_key', 'date_key']
-    for optional in ['direction_in_counts', 'direction_out_counts', 'total_counts']:
-        if optional in df.columns:
-            fact_cols.append(optional)
-        else:
-            df[optional] = None
-            fact_cols.append(optional)
+    for col in ['direction_in_counts', 'direction_out_counts', 'total_counts']:
+        if col in df.columns:
+            fact_cols.append(col)
+    
+    # Verwijder eventuele duplicaten (dezelfde combinatie mag niet twee keer voorkomen)
+    df_final = df[fact_cols].drop_duplicates(
+        subset=['counting_point_key', 'date_key']
+    ).reset_index(drop=True)
 
-    df_final = df[fact_cols].drop_duplicates(subset=['counting_point_key', 'date_key']).reset_index(drop=True)
-
+    print(f"Te schrijven kolommen: {list(df_final.columns)}")
+    
+    # Schrijf de data weg naar de database
     try:
         df_final.to_sql('FactCountings', engine, if_exists='append', index=False)
         print(f"Gelukt! {len(df_final)} tellingen toegevoegd aan FactCountings")
