@@ -9,7 +9,7 @@ from googleapiclient.discovery import build
 SCOPES = ['https://www.googleapis.com/auth/gmail.readonly'] # moet alleen mails kunnen lezen
 
 output_folder = Path("data-fietsvergoeding")
-folder = Path("data-ophalen/fietsvergoeding")
+folder = Path("data-ophalen/fietsvergoedingen")
 credentials = folder / "credentials.json"
 num_saved = 0
 

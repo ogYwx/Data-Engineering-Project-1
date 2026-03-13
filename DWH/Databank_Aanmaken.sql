@@ -36,7 +36,7 @@ CREATE TABLE DimDate (
     year INT,
     month_year VARCHAR(8),
     MMYYYY INT,
-    is_holiday TINYINT(1)
+    is_holiday TINYINT
 );
 
 CREATE TABLE DimTime (

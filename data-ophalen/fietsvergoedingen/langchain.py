@@ -23,7 +23,7 @@ def mail_naar_gestructureerde_csv():
         for mail in mails:
 
             mail = mail[0]
-            output_file = folder / f"output_CSV/{mail["date"].replace(' ', '_').replace(',', '').replace(':', '')}.csv"
+            output_file = folder / f"output_CSV/{mail['date'].replace(' ', '_').replace(',', '').replace(':', '')}.csv"
             if os.path.exists(output_file): # Slaat alleen nieuwe mails op.
                 print('Mail is al geconverteerd naar CSV. Overgeslagen.')
             else:
@@ -42,14 +42,14 @@ def mail_naar_gestructureerde_csv():
                                 f"Als 'Datum' geen geldige/mogelijke datum is, antwoord met 'N'. Het is vandaag {date.today()}, 'Datum' mag niet in de toekomst zijn.\n" \
                                 "'Periode' wordt gerepresenteert in MM/YYYY. Als er een datum is die niet in die periode valt, antwoord met 'N'\n" \
                                 "Als het totaal aantal dagen enkele rit en totaal aantal dagen heen-en-terug NIET overeenkomen met de meegegevende data, antwoord met 'N'"
-                    response = model.invoke(f"{question}\nInhoud:\n{mail["body"]}")
+                    response = model.invoke(f"{question}\nInhoud:\n{mail['body']}")
 
                     if response.content[0] != 'N': # Mail bevat geldige informatie dat naar een CSV geconverteerd kan worden.
 
                         os.makedirs(folder / 'output_CSV', exist_ok=True) # Checkt of output folder bestaat. Zoniet, maak het aan
 
                         with open(output_file, 'w') as f:
-                            f.write(f"{response.content.replace('"', '')}")
+                            f.write(response.content.replace('"', ''))
                         print(f"{output_file} succesvol aangemaakt.")
 
                     else:
