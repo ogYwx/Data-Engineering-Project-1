@@ -598,8 +598,8 @@ def update_DimWeatherStation(engine):
         bestaande_locaties = set()
 
     # Rond coördinaten af voor matching
-    df_new['lat_round'] = pd.to_numeric(df_new['Latitude'], errors='coerce').round(6)
-    df_new['lon_round'] = pd.to_numeric(df_new['Longitude'], errors='coerce').round(6)
+    df_new['lat_round'] = pd.to_numeric(df_new['Latitude'], errors='coerce').round(4)
+    df_new['lon_round'] = pd.to_numeric(df_new['Longitude'], errors='coerce').round(5)
 
     # Markeer welke locaties al bestaan
     df_new['locatie_bestaat_al'] = df_new.apply(
@@ -647,8 +647,8 @@ def update_DimWeatherStation(engine):
     df_all_loc = update_DimLocation_for_weatherstations(engine, df_nieuwe_locaties)
 
     # Koppel location_key aan de nieuwe weerstations
-    df_all_loc['lat_round'] = pd.to_numeric(df_all_loc['latitude'], errors='coerce').round(6)
-    df_all_loc['lon_round'] = pd.to_numeric(df_all_loc['longitude'], errors='coerce').round(6)
+    df_all_loc['lat_round'] = pd.to_numeric(df_all_loc['latitude'], errors='coerce').round(4)
+    df_all_loc['lon_round'] = pd.to_numeric(df_all_loc['longitude'], errors='coerce').round(5)
 
     df_te_verwerken = df_te_verwerken.merge(
         df_all_loc[['location_key', 'lat_round', 'lon_round']],
