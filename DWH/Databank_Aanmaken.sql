@@ -1,3 +1,6 @@
+IF NOT EXISTS (SELECT name FROM sys.databases WHERE name = 'DEPI_DWH') CREATE DATABASE DEPI_DWH;
+USE DEPI_DWH;
+
 -- Drop tables if they exist
 -- Fact Tables
 IF OBJECT_ID('FactCountings', 'U') IS NOT NULL DROP TABLE FactCountings;
