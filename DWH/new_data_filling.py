@@ -550,11 +550,336 @@ def update_DimTime(engine):
 
 # nog aanpassen werkt nog niet krijg leeg tabel
 def update_DimWeatherStation(engine):
-    pass
+    """Voeg nieuwe weerstations toe uit aws_station.csv, met controle op dubbels."""
+    import datetime
+    
+    bestand = "data/aws_station.csv"
+    if not os.path.exists(bestand):
+        print("  Geen weerstations CSV bestand gevonden")
+        return
+
+    print(f"  Bestand gevonden: {os.path.basename(bestand)}")
+    df_new = pd.read_csv(bestand)
+    print(f"  {len(df_new)} weerstations ingelezen uit CSV")
+
+    # Haal bestaande weerstations op uit database
+    try:
+        df_existing = pd.read_sql(
+            "SELECT WeatherStationKey, WeatherStationID, Name, Point, location_key, Altitude "
+            "FROM DimWeatherStation", 
+            engine
+        )
+        print(f"  {len(df_existing)} bestaande weerstations in DWH")
+    except Exception as e:
+        print(f"  Fout bij ophalen bestaande data: {e}")
+        df_existing = pd.DataFrame()
+
+    # Identificeer weerstations op basis van unieke combinaties
+    if 'WeatherStationID' in df_new.columns:
+        # Filter op basis van ID
+        if not df_existing.empty and 'WeatherStationID' in df_existing.columns:
+            bestaande_ids = set(df_existing['WeatherStationID'].astype(str))
+            df_new['is_nieuw_op_id'] = ~df_new['WeatherStationID'].astype(str).isin(bestaande_ids)
+        else:
+            df_new['is_nieuw_op_id'] = True
+    else:
+        print("  Geen WeatherStationID kolom gevonden in CSV!")
+        return
+
+    # Controleer op dubbele locaties
+    try:
+        df_locaties = pd.read_sql(
+            "SELECT location_key, latitude, longitude FROM DimLocation", 
+            engine
+        )
+        df_locaties['lat_round'] = df_locaties['latitude'].round(6)
+        df_locaties['lon_round'] = df_locaties['longitude'].round(6)
+        bestaande_locaties = set(zip(df_locaties['lat_round'], df_locaties['lon_round']))
+    except Exception:
+        bestaande_locaties = set()
+
+    # Rond coördinaten af voor matching
+    df_new['lat_round'] = pd.to_numeric(df_new['Latitude'], errors='coerce').round(6)
+    df_new['lon_round'] = pd.to_numeric(df_new['Longitude'], errors='coerce').round(6)
+
+    # Markeer welke locaties al bestaan
+    df_new['locatie_bestaat_al'] = df_new.apply(
+        lambda r: (r['lat_round'], r['lon_round']) in bestaande_locaties, axis=1
+    )
+
+    # Alleen nieuwe weerstations die nog niet bestaan op ID EN locatie
+    df_te_verwerken = df_new[df_new['is_nieuw_op_id'] & ~df_new['locatie_bestaat_al']].copy()
+    
+    # Verwijder ook dubbele locaties binnen de nieuwe data zelf
+    df_te_verwerken = df_te_verwerken.drop_duplicates(subset=['lat_round', 'lon_round'])
+    
+    print(f"  {len(df_te_verwerken)} nieuwe weerstations om toe te voegen")
+
+    if len(df_te_verwerken) == 0:
+        print("  Geen nieuwe weerstations om toe te voegen")
+        return
+
+    # Voeg nieuwe locaties toe aan DimLocation
+    df_nieuwe_locaties = df_te_verwerken[['Latitude', 'Longitude']].copy()
+    df_nieuwe_locaties = df_nieuwe_locaties.rename(columns={
+        'Latitude': 'latitude',
+        'Longitude': 'longitude'
+    })
+    
+    # Voeg adresgegevens toe als ze beschikbaar zijn in de CSV
+    if 'postcode' in df_te_verwerken.columns:
+        df_nieuwe_locaties['postal_code'] = df_te_verwerken['postcode']
+    else:
+        df_nieuwe_locaties['postal_code'] = None
+        
+    if 'gemeente' in df_te_verwerken.columns:
+        df_nieuwe_locaties['municipality'] = df_te_verwerken['gemeente']
+    else:
+        df_nieuwe_locaties['municipality'] = None
+        
+    if 'provincie' in df_te_verwerken.columns:
+        df_nieuwe_locaties['province'] = df_te_verwerken['provincie']
+    else:
+        df_nieuwe_locaties['province'] = None
+    
+    df_nieuwe_locaties['main_municipality'] = None
+
+    # Roep de update_DimLocation functie aan
+    df_all_loc = update_DimLocation_for_weatherstations(engine, df_nieuwe_locaties)
+
+    # Koppel location_key aan de nieuwe weerstations
+    df_all_loc['lat_round'] = pd.to_numeric(df_all_loc['latitude'], errors='coerce').round(6)
+    df_all_loc['lon_round'] = pd.to_numeric(df_all_loc['longitude'], errors='coerce').round(6)
+
+    df_te_verwerken = df_te_verwerken.merge(
+        df_all_loc[['location_key', 'lat_round', 'lon_round']],
+        on=['lat_round', 'lon_round'],
+        how='left'
+    )
+
+    # Controleer of alle weerstations een location_key hebben
+    if df_te_verwerken['location_key'].isna().any():
+        missing = df_te_verwerken['location_key'].isna().sum()
+        print(f"  WAARSCHUWING: {missing} weerstations konden niet gekoppeld worden aan DimLocation")
+        df_te_verwerken = df_te_verwerken.dropna(subset=['location_key'])
+
+    df_te_verwerken['location_key'] = df_te_verwerken['location_key'].astype(int)
+
+    # Genereer nieuwe WeatherStationKey
+    max_key = 0
+    if not df_existing.empty and 'WeatherStationKey' in df_existing.columns:
+        max_key = df_existing['WeatherStationKey'].max()
+    
+    df_te_verwerken['WeatherStationKey'] = range(max_key + 1, max_key + 1 + len(df_te_verwerken))
+
+    # Hernoem kolommen naar database namen
+    rename_map = {
+        'WeatherStationID': 'WeatherStationID',
+        'Name': 'Name',
+        'Point': 'Point',
+        'Altitude': 'Altitude'
+    }
+    
+    # Alleen kolommen die bestaan hernoemen
+    for oud, nieuw in rename_map.items():
+        if oud in df_te_verwerken.columns:
+            df_te_verwerken = df_te_verwerken.rename(columns={oud: nieuw})
+
+    # Selecteer de juiste kolommen
+    needed = ['WeatherStationKey', 'WeatherStationID', 'Name', 'Point', 'location_key', 'Altitude']
+    for col in needed:
+        if col not in df_te_verwerken.columns:
+            df_te_verwerken[col] = None
+
+    df_final = df_te_verwerken[needed].copy()
+
+    print(f"  {len(df_final)} weerstations klaar om toe te voegen")
+    print(f"  Kolommen: {list(df_final.columns)}")
+
+    # Schrijf weg naar database
+    try:
+        df_final.to_sql('DimWeatherStation', engine, if_exists='append', index=False)
+        print(f"  Gelukt! {len(df_final)} nieuwe weerstations toegevoegd aan DimWeatherStation")
+    except Exception as e:
+        print(f"  Fout bij wegschrijven DimWeatherStation: {e}")
+
+
+def update_DimLocation_for_weatherstations(engine, df_nieuwe_locaties):
+    """Hulpfunctie om nieuwe locaties voor weerstations toe te voegen aan DimLocation."""
+    
+    # Haal bestaande locaties op
+    df_existing_loc = pd.read_sql("SELECT location_key, latitude, longitude FROM DimLocation", engine)
+    df_existing_loc['lat_round'] = df_existing_loc['latitude'].round(6)
+    df_existing_loc['lon_round'] = df_existing_loc['longitude'].round(6)
+
+    # Rond nieuwe locaties af
+    df_nieuwe_locaties['lat_round'] = df_nieuwe_locaties['latitude'].round(6)
+    df_nieuwe_locaties['lon_round'] = df_nieuwe_locaties['longitude'].round(6)
+
+    # Zoek nieuwe locaties
+    existing_coords = set(zip(df_existing_loc['lat_round'], df_existing_loc['lon_round']))
+    new_mask = df_nieuwe_locaties.apply(
+        lambda r: (r['lat_round'], r['lon_round']) not in existing_coords, axis=1
+    )
+    df_new_locs = df_nieuwe_locaties[new_mask].drop_duplicates(subset=['lat_round', 'lon_round'])
+
+    if len(df_new_locs) > 0:
+        # Bepaal volgende location_key
+        next_key = df_existing_loc['location_key'].max() + 1 if not df_existing_loc.empty else 1
+
+        # Bouw dataframe om in te voegen
+        df_insert = pd.DataFrame({
+            'location_key': range(next_key, next_key + len(df_new_locs)),
+            'latitude': df_new_locs['latitude'].values,
+            'longitude': df_new_locs['longitude'].values,
+            'postal_code': df_new_locs.get('postal_code', None),
+            'municipality': df_new_locs.get('municipality', None),
+            'main_municipality': df_new_locs.get('main_municipality', None),
+            'province': df_new_locs.get('province', None)
+        })
+
+        try:
+            df_insert.to_sql('DimLocation', engine, if_exists='append', index=False)
+            print(f"    {len(df_insert)} nieuwe locaties toegevoegd aan DimLocation voor weerstations")
+        except Exception as e:
+            print(f"    Fout bij toevoegen locaties: {e}")
+
+    # Geef alle locaties terug
+    df_all_loc = pd.read_sql("SELECT location_key, latitude, longitude FROM DimLocation", engine)
+    return df_all_loc
 
 # nog aanpassen werkt nog niet krijg leeg tabel
-def update_FactMeteo(engine): 
-    pass
+def update_FactMeteo(engine):
+    """Voeg nieuwe weerdata toe met controles op dubbels, foreign keys en toekomstige datums."""
+    import datetime
+    
+    bestand = 'data/aws_1day_nieuw.csv'
+    if not os.path.exists(bestand):
+        print("  Geen nieuwe weerdata CSV bestand gevonden")
+        return
+
+    print(f"  Bestand gevonden: {os.path.basename(bestand)}")
+    df_new = pd.read_csv(bestand, sep=',')
+    print(f"  {len(df_new)} nieuwe metingen ingelezen uit CSV")
+
+    # Verwijder onnodige kolommen
+    df_new = df_new.drop(['FID', 'the_geom', 'qc_flags'], axis=1, errors='ignore')
+
+    # Haal bestaande data op om dubbels te voorkomen
+    try:
+        df_bestaand = pd.read_sql("SELECT date_key, WeatherStationKey FROM FactMeteo", engine)
+        print(f"  {len(df_bestaand)} bestaande metingen in DWH")
+    except Exception as e:
+        print(f"  Fout bij ophalen bestaande data: {e}")
+        df_bestaand = pd.DataFrame()
+
+    # Haal weerstations op voor foreign key check
+    try:
+        df_weerstations = pd.read_sql("SELECT WeatherStationKey, WeatherStationID FROM DimWeatherStation", engine)
+        print(f"  {len(df_weerstations)} weerstations gevonden in DWH")
+    except Exception as e:
+        print(f"  Fout bij ophalen weerstations: {e}")
+        return
+
+    # Haal DimDate en DimTime op voor verdere merges
+    try:
+        df_date = pd.read_sql("SELECT date_key FROM DimDate", engine)
+        df_time = pd.read_sql("SELECT time_key FROM DimTime", engine)
+    except Exception as e:
+        print(f"  Fout bij ophalen DimDate/DimTime: {e}")
+        return
+
+    # Voeg WeatherStationKey toe via merge op station code
+    df_new['code'] = df_new['code'].astype(str)
+    df_weerstations['WeatherStationID'] = df_weerstations['WeatherStationID'].astype(str)
+    
+    df_new = df_new.merge(df_weerstations, how='inner', left_on="code", right_on="WeatherStationID")
+    print(f"  {len(df_new)} rijen na merge met DimWeatherStation")
+
+    if len(df_new) == 0:
+        print("  Geen matches met weerstations!")
+        return
+
+    # Maak DateKey en TimeKey van timestamp (YYYYMMDD en HHMMSS)
+    df_new['timestamp'] = df_new['timestamp'].astype(str)
+    df_new['DateKey'] = df_new['timestamp'].str[0:4] + df_new['timestamp'].str[5:7] + df_new['timestamp'].str[8:10]
+    df_new['DateKey'] = df_new['DateKey'].astype(int)
+    df_new['TimeKey'] = df_new['timestamp'].str[11:13] + df_new['timestamp'].str[14:16] + df_new['timestamp'].str[17:19]
+    df_new['TimeKey'] = df_new['TimeKey'].astype(int)
+
+    # Filter toekomstige datums
+    vandaag = int(datetime.datetime.today().strftime('%Y%m%d'))
+    voor_filter = len(df_new)
+    df_new = df_new[df_new['DateKey'] <= vandaag]
+    print(f"  {voor_filter - len(df_new)} metingen verwijderd (toekomstige datums)")
+
+    # Merge met DimDate om geldige datums te verzekeren
+    df_new = df_new.merge(df_date, how='inner', left_on=['DateKey'], right_on=['date_key'])
+    print(f"  {len(df_new)} rijen na merge met DimDate")
+
+    # Merge met DimTime om geldige tijden te verzekeren
+    df_new = df_new.merge(df_time, how='inner', left_on=['TimeKey'], right_on=['time_key'])
+    print(f"  {len(df_new)} rijen na merge met DimTime")
+
+    if len(df_new) == 0:
+        print("  Geen matches met DimDate of DimTime!")
+        return
+
+    # Verwijder dubbels: zelfde dag en station mag niet twee keer voorkomen
+    if not df_bestaand.empty:
+        bestaande_combinaties = set(zip(df_bestaand['date_key'], df_bestaand['WeatherStationKey']))
+        
+        voor_filter = len(df_new)
+        df_new['combinatie'] = list(zip(df_new['date_key'], df_new['WeatherStationKey']))
+        df_new = df_new[~df_new['combinatie'].isin(bestaande_combinaties)]
+        df_new = df_new.drop('combinatie', axis=1)
+        print(f"  {voor_filter - len(df_new)} dubbele metingen verwijderd")
+
+    # Verwijder ook dubbels binnen de nieuwe data zelf
+    voor_filter = len(df_new)
+    df_new = df_new.drop_duplicates(subset=['date_key', 'WeatherStationKey'])
+    print(f"  {voor_filter - len(df_new)} dubbele metingen binnen nieuwe data verwijderd")
+
+    if len(df_new) == 0:
+        print("  Geen nieuwe metingen om toe te voegen")
+        return
+
+    # Verwijder overbodige kolommen
+    drop_cols = ['Name', 'Point', 'Latitude', 'Longitude', 'Altitude', 
+                 'WeatherStationID', 'timestamp', 'code']
+    df_new = df_new.drop([c for c in drop_cols if c in df_new.columns], axis=1)
+
+    # Hernoem meetwaarden naar database kolomnamen
+    df_new = df_new.rename(columns={
+        "precip_quantity": "PrecipQuantity", 
+        "temp_avg": "TempAvg", 
+        "temp_max": "TempMax", 
+        'temp_min': 'TempMin', 
+        'temp_grass_pt100_avg': 'TempGrassPt100Avg', 
+        'temp_soil_avg': 'TempSoilAvg', 
+        'temp_soil_avg_5cm': 'TempSoilAvg5cm', 
+        'temp_soil_avg_10cm': 'TempSoilAvg10cm', 
+        'temp_soil_avg_20cm': 'TempSoilAvg20cm', 
+        'temp_soil_avg_50cm': 'TempSoilAvg50cm', 
+        'wind_speed_10m': 'WindSpeed10m',
+        'wind_speed_avg_30m': 'WindSpeedAvg30m', 
+        'wind_gusts_speed': 'WindGustsSpeed', 
+        'humidity_rel_shelter_avg': 'HumidityRelShelterAvg',
+        'pressure': 'Pressure',
+        'sun_duration': 'SunDuration', 
+        'short_wave_from_sky_avg': 'ShortWaveFromSkyAvg', 
+        'sun_int_avg': 'SunIntAvg'
+    })
+
+    print(f"  Finale kolommen: {list(df_new.columns)}")
+    print(f"  {len(df_new)} metingen klaar om toe te voegen")
+
+    # Schrijf de nieuwe metingen weg naar de database
+    try:
+        df_new.to_sql('FactMeteo', engine, if_exists='append', index=False)
+        print(f"  Gelukt! {len(df_new)} nieuwe metingen toegevoegd aan FactMeteo")
+    except Exception as e:
+        print(f"  Fout bij wegschrijven FactMeteo: {e}")
 
 # nog aanpassen werkt nog niet krijg leeg tabel
 def update_DimBlueBikeLocation(engine):
