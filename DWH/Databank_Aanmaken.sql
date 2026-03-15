@@ -1,20 +1,23 @@
 -- Drop tables if they exist
-DROP TABLE IF EXISTS FactCountings;
-DROP TABLE IF EXISTS FactBikeKilometersEmployee;
-DROP TABLE IF EXISTS FactBlueBikeCounts;
-DROP TABLE IF EXISTS FactDepartementHeadCount;
-DROP TABLE IF EXISTS FactMeteo;
-DROP TABLE IF EXISTS DimCountingPoint;
-DROP TABLE IF EXISTS DimEmployee;
-DROP TABLE IF EXISTS DimBlueBikeLocation;
-DROP TABLE IF EXISTS DimDepartement;
-DROP TABLE IF EXISTS DimWeatherStation;
-DROP TABLE IF EXISTS DimTransportMode;
-DROP TABLE IF EXISTS DimLocation;
-DROP TABLE IF EXISTS DimTime;
-DROP TABLE IF EXISTS DimDate;
-
+-- Fact Tables
+IF OBJECT_ID('FactCountings', 'U') IS NOT NULL DROP TABLE FactCountings;
+IF OBJECT_ID('FactBikeKilometersEmployee', 'U') IS NOT NULL DROP TABLE FactBikeKilometersEmployee;
+IF OBJECT_ID('FactBlueBikeCounts', 'U') IS NOT NULL DROP TABLE FactBlueBikeCounts;
+IF OBJECT_ID('FactDepartementHeadCount', 'U') IS NOT NULL DROP TABLE FactDepartementHeadCount;
+IF OBJECT_ID('FactMeteo', 'U') IS NOT NULL DROP TABLE FactMeteo;
 -- Dim Tables
+IF OBJECT_ID('DimCountingPoint', 'U') IS NOT NULL DROP TABLE DimCountingPoint;
+IF OBJECT_ID('DimEmployee', 'U') IS NOT NULL DROP TABLE DimEmployee;
+IF OBJECT_ID('DimBlueBikeLocation', 'U') IS NOT NULL DROP TABLE DimBlueBikeLocation;
+IF OBJECT_ID('DimDepartement', 'U') IS NOT NULL DROP TABLE DimDepartement;
+IF OBJECT_ID('DimWeatherStation', 'U') IS NOT NULL DROP TABLE DimWeatherStation;
+IF OBJECT_ID('DimTransportMode', 'U') IS NOT NULL DROP TABLE DimTransportMode;
+IF OBJECT_ID('DimLocation', 'U') IS NOT NULL DROP TABLE DimLocation;
+IF OBJECT_ID('DimTime', 'U') IS NOT NULL DROP TABLE DimTime;
+IF OBJECT_ID('DimDate', 'U') IS NOT NULL DROP TABLE DimDate;
+
+
+-- Create Dim Tables
 CREATE TABLE DimDate (
     date_key INT PRIMARY KEY,
     day_of_month INT,
@@ -36,7 +39,7 @@ CREATE TABLE DimDate (
     year INT,
     month_year VARCHAR(8),
     MMYYYY INT,
-    is_holiday TINYINT(1)
+    is_holiday BIT
 );
 
 CREATE TABLE DimTime (
@@ -101,15 +104,17 @@ CREATE TABLE DimCountingPoint (
     first_data VARCHAR(50),
     granularity VARCHAR(10),
     directional FLOAT,
-    direction_name_in VARCHAR(100),
-    direction_name_out VARCHAR(100),
+    direction_name VARCHAR(10),
+    direction_name_in VARCHAR(10),
+    direction_name_out VARCHAR(10),
     domain_id INT,
     domain_name VARCHAR(50),
     description VARCHAR(200),
     FOREIGN KEY (location_key) REFERENCES DimLocation(location_key)
 );
 
--- Fact Tables
+
+-- Create Fact Tables
 CREATE TABLE FactMeteo (
     DateKey INT NOT NULL,
     TimeKey INT NOT NULL,
