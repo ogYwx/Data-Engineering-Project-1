@@ -11,5 +11,11 @@ data-ophalen/fietsvergoedingen/token.json
 
 DWH/connection_string.json
 
+token.json
 .json
 myenv/
+.venv
+.env
+data-fietsvergoeding
+.DS_Store
+.vscode

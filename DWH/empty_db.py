@@ -16,7 +16,7 @@ def create_tables(engine):
                 sql_queries = file.read().split(';')
 
             for query in sql_queries:
-                if query.strip():
+                if query.strip(): # removes empty queries
                     conn.execute(text(query))
             print("Databank succesvol aangemaakt")
 

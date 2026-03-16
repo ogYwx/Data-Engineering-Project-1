@@ -1,30 +1,39 @@
-CREATE PROCEDURE Populate_DimTime()
+CREATE OR ALTER PROCEDURE Populate_DimTime
+AS
 BEGIN
-    DECLARE hour INT DEFAULT 0;
-    DECLARE minute INT;
+    SET NOCOUNT ON;
 
-    WHILE hour < 24 DO
-        SET minute = 0;
+    DECLARE @hour INT = 0;
+    DECLARE @minute INT;
 
-        WHILE minute < 60 DO
-            INSERT IGNORE INTO DimTime
-            VALUES (
-                hour * 100 + minute,
-                MAKETIME(hour, minute, 0),
-                hour,
-                minute,
-                CASE WHEN hour < 12 THEN 'AM' ELSE 'PM' END,
-                CASE
-                    WHEN hour = 0 THEN 12
-                    WHEN hour > 12 THEN hour - 12
-                    ELSE hour
-                END
-            );
+    WHILE @hour < 24
+    BEGIN
+        SET @minute = 0;
 
-            SET minute = minute + 1;
-        END WHILE;
+        WHILE @minute < 60
+        BEGIN
+            -- Vervangt de 'INSERT IGNORE' door een IF NOT EXISTS check
+            IF NOT EXISTS (SELECT 1 FROM DimTime WHERE time_key = @hour * 100 + @minute)
+            BEGIN
+                INSERT INTO DimTime (time_key, fulltime, hour, minute, AM_PM, hour12)
+                VALUES (
+                    @hour * 100 + @minute,
+                    TIMEFROMPARTS(@hour, @minute, 0, 0, 0),
+                    @hour,
+                    @minute,
+                    CASE WHEN @hour < 12 THEN 'AM' ELSE 'PM' END,
+                    CASE
+                        WHEN @hour = 0 THEN 12
+                        WHEN @hour > 12 THEN @hour - 12
+                        ELSE @hour
+                    END
+                );
+            END
 
-        SET hour = hour + 1;
-    END WHILE;
+            SET @minute = @minute + 1;
+        END
 
+        SET @hour = @hour + 1;
+    END
 END;
+GO

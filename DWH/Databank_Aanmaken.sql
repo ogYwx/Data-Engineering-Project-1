@@ -36,7 +36,7 @@ CREATE TABLE DimDate (
     year INT,
     month_year VARCHAR(8),
     MMYYYY INT,
-    is_holiday TINYINT(1)
+    is_holiday BIT -- Gewijzigd van TINYINT(1) naar BIT
 );
 
 CREATE TABLE DimTime (
@@ -108,7 +108,6 @@ CREATE TABLE DimCountingPoint (
     description VARCHAR(200),
     FOREIGN KEY (location_key) REFERENCES DimLocation(location_key)
 );
-
 
 CREATE TABLE FactMeteo (
     DateKey INT NOT NULL,

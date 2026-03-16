@@ -1,22 +1,24 @@
-CREATE PROCEDURE Populate_DimDate()
+CREATE OR ALTER PROCEDURE Populate_DimDate
+AS
 BEGIN
-    -- Allow larger recursion depth for CTE
-    SET SESSION cte_max_recursion_depth = 10000;
+    SET NOCOUNT ON;
 
-    -- Insert dates into DimDate
-    INSERT IGNORE INTO DimDate
-    WITH RECURSIVE dates AS (
-        SELECT DATE('2016-01-01') AS d
+    -- Gebruik een Engelse taal setting in de sessie om DAYNAME en MONTHNAME stabiel te houden
+    SET LANGUAGE English;
+
+    WITH dates AS (
+        SELECT CAST('2016-01-01' AS DATE) AS d
         UNION ALL
-        SELECT DATE_ADD(d, INTERVAL 1 DAY)
+        SELECT DATEADD(DAY, 1, d)
         FROM dates
-        WHERE d < CURDATE()
+        WHERE d < CAST(GETDATE() AS DATE)
     )
+    INSERT INTO DimDate
     SELECT
-        CAST(DATE_FORMAT(d, '%Y%m%d') AS UNSIGNED) AS DateKey,
+        CAST(CONVERT(VARCHAR(8), d, 112) AS INT) AS DateKey,
         DAY(d) AS DayOfMonth,
-        DAYNAME(d) AS DayNameEN,
-        CASE DAYNAME(d)
+        DATENAME(WEEKDAY, d) AS DayNameEN,
+        CASE DATENAME(WEEKDAY, d)
             WHEN 'Monday' THEN 'Maandag'
             WHEN 'Tuesday' THEN 'Dinsdag'
             WHEN 'Wednesday' THEN 'Woensdag'
@@ -25,17 +27,17 @@ BEGIN
             WHEN 'Saturday' THEN 'Zaterdag'
             WHEN 'Sunday' THEN 'Zondag'
         END AS DayNameNL,
-        DAYOFWEEK(d) AS DayOfWeek1,
-        DAYOFWEEK(d) AS DayOfWeek2,
-        DAYOFWEEK(d) AS DayOfWeek3,
-        DAYOFYEAR(d) - ((QUARTER(d)-1)*90) AS DayOfQuarter,
-        DAYOFYEAR(d) AS DayOfYear,
-        WEEK(d) AS Week1,
-        WEEK(d) AS Week2,
-        WEEK(d) AS Week3,
+        DATEPART(WEEKDAY, d) AS DayOfWeek1,
+        DATEPART(WEEKDAY, d) AS DayOfWeek2,
+        DATEPART(WEEKDAY, d) AS DayOfWeek3,
+        DATEPART(DAYOFYEAR, d) - ((DATEPART(QUARTER, d)-1)*90) AS DayOfQuarter,
+        DATEPART(DAYOFYEAR, d) AS DayOfYear,
+        DATEPART(WEEK, d) AS Week1,
+        DATEPART(WEEK, d) AS Week2,
+        DATEPART(WEEK, d) AS Week3,
         MONTH(d) AS MonthNumber,
-        MONTHNAME(d) AS MonthNameEN,
-        CASE MONTHNAME(d)
+        DATENAME(MONTH, d) AS MonthNameEN,
+        CASE DATENAME(MONTH, d)
             WHEN 'January' THEN 'Januari'
             WHEN 'February' THEN 'Februari'
             WHEN 'March' THEN 'Maart'
@@ -50,9 +52,9 @@ BEGIN
             WHEN 'December' THEN 'December'
         END AS MonthNameNL,
         ((MONTH(d)-1) % 3) + 1 AS MonthOfQuarter,
-        CONCAT('Q', QUARTER(d)) AS QuarterName,
+        CONCAT('Q', DATEPART(QUARTER, d)) AS QuarterName,
         YEAR(d) AS YearNumber,
-        CASE MONTHNAME(d)
+        CASE DATENAME(MONTH, d)
             WHEN 'January' THEN CONCAT('jan/', YEAR(d))
             WHEN 'February' THEN CONCAT('feb/', YEAR(d))
             WHEN 'March' THEN CONCAT('mrt/', YEAR(d))
@@ -81,6 +83,10 @@ BEGIN
             WHEN MONTH(d)=12 AND DAY(d)=25 THEN 1
             ELSE 0
         END AS IsHoliday
-    FROM dates;
-
+    FROM dates d
+    WHERE NOT EXISTS (
+        SELECT 1 FROM DimDate dd WHERE dd.date_key = CAST(CONVERT(VARCHAR(8), d.d, 112) AS INT)
+    )
+    OPTION (MAXRECURSION 10000);
 END;
+GO
