@@ -1,8 +1,6 @@
-import sqlite3
 import pytest
 import operator
 from collections import defaultdict
-import pyodbc
 from sqlalchemy import create_engine, text
 import json
 
@@ -20,30 +18,20 @@ OPS = {
 VALIDATION_RESULTS = []
 
 
-
-
 @pytest.fixture(scope="session")
 def db():
+    # Load MySQL connection string from JSON
+    conn_str = json.load(open('DWH/connection_string.json', 'r'))["connection_string"]
 
-    conn = create_engine(
-        json.load(
-            open('DWH/connection_string.json', 'r')
-        )["connection_string"]
-    ).connect()
-
-    #conn = pyodbc.connect(
-    #    "DRIVER={ODBC Driver 18 for SQL Server};"
-    #    "SERVER=localhost,14330;"
-    #    "DATABASE=DEPI_DWH;"
-    #    "UID=vicuser;"
-    #    "PWD=Wachtwoord1!;"
-    #    "Encrypt=yes;"
-    #    "TrustServerCertificate=yes;"
-    #)
+    # Use SQLAlchemy engine
+    engine = create_engine(conn_str)
+    conn = engine.connect()
 
     yield conn
 
     conn.close()
+    engine.dispose()
+
 
 def record_result(table, name, expected, actual, success):
     VALIDATION_RESULTS.append({
@@ -56,9 +44,7 @@ def record_result(table, name, expected, actual, success):
 
 
 def run_check(db, check):
-    cursor = db.cursor()
-    cursor.execute(check["sql"])
-    row = cursor.fetchone()
+    row = db.execute(text(check["sql"])).fetchone()
     actual = row[0] if row else None
 
     success = OPS[check["op"]](actual, check["expected"])
@@ -78,14 +64,13 @@ def run_check(db, check):
         f"Gekregen: {actual}"
     )
 
-def run_custom_check(db, table, name, sql, expected, params=None):
-    cursor = db.cursor()
-    if params is None:
-        cursor.execute(sql)
-    else:
-        cursor.execute(sql, params)
 
-    row = cursor.fetchone()
+def run_custom_check(db, table, name, sql, expected, params=None):
+    if params is None:
+        row = db.execute(text(sql)).fetchone()
+    else:
+        row = db.execute(text(sql), params).fetchone()
+
     actual = row[0] if row else None
     success = actual == expected
 
@@ -147,16 +132,13 @@ def pytest_sessionfinish(session, exitstatus):
     print(f"Totaal checks  : {total_passed + total_failed}")
     print("=" * 70)
 
+
 def run_range_check(db, table, name, sql, min_expected, max_expected, params=None):
-
-    cursor = db.cursor()
-
     if params:
-        cursor.execute(sql, params)
+        row = db.execute(text(sql), params).fetchone()
     else:
-        cursor.execute(sql)
+        row = db.execute(text(sql)).fetchone()
 
-    row = cursor.fetchone()
     actual = row[0] if row else None
 
     success = min_expected <= actual <= max_expected
@@ -176,15 +158,13 @@ def run_range_check(db, table, name, sql, min_expected, max_expected, params=Non
         f"Gekregen: {actual}"
     )
 
+
 def run_tolerance_check(db, table, name, sql, expected, tolerance=0.01, params=None):
-    cursor = db.cursor()
-
     if params is None:
-        cursor.execute(sql)
+        row = db.execute(text(sql)).fetchone()
     else:
-        cursor.execute(sql, params)
+        row = db.execute(text(sql), params).fetchone()
 
-    row = cursor.fetchone()
     actual = row[0] if row else None
 
     success = actual is not None and abs(float(actual) - float(expected)) <= tolerance
