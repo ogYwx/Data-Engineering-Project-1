@@ -3,6 +3,8 @@ import pytest
 import operator
 from collections import defaultdict
 import pyodbc
+from sqlalchemy import create_engine, text
+import json
 
 
 OPS = {
@@ -23,14 +25,21 @@ VALIDATION_RESULTS = []
 @pytest.fixture(scope="session")
 def db():
 
-    conn = pyodbc.connect(
-        "DRIVER={ODBC Driver 18 for SQL Server}"
-        "SERVER=vichogent.be,1433;"
-        "DATABASE=DEPI_DWH;"
-        "Trusted_Connection=yes;"
-        "UID=sa;"
-        "PWD=Wachtwoord20!;"
-    )
+    conn = create_engine(
+        json.load(
+            open('DWH/connection_string.json', 'r')
+        )["connection_string"]
+    ).connect()
+
+    #conn = pyodbc.connect(
+    #    "DRIVER={ODBC Driver 18 for SQL Server};"
+    #    "SERVER=localhost,14330;"
+    #    "DATABASE=DEPI_DWH;"
+    #    "UID=vicuser;"
+    #    "PWD=Wachtwoord1!;"
+    #    "Encrypt=yes;"
+    #    "TrustServerCertificate=yes;"
+    #)
 
     yield conn
 
