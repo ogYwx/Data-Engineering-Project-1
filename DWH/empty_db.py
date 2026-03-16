@@ -4,7 +4,7 @@ from sqlalchemy import create_engine, text
 def get_engine():
     with open('DWH/connection_string.json', 'r') as file:
         data = json.load(file)
-    return create_engine(data["master_string"])
+    return create_engine(data["connection_string"])
 
 def create_tables(engine):
 
