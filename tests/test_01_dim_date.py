@@ -44,14 +44,14 @@ def test_date_attributes(db, date_key, day_of_month, month, year, english_daynam
     sql = f"""
         SELECT COUNT(*)
         FROM {TABLE}
-        WHERE {COLUMNS['date_key']} = ?
-        AND {COLUMNS['day_of_month']} = ?
-        AND {COLUMNS['month']} = ?
-        AND {COLUMNS['year']} = ?
-        AND {COLUMNS['english_dayname_of_week']} = ?
-        AND {COLUMNS['dutch_dayname_of_week']} = ?
-        AND {COLUMNS['english_month_name']} = ?
-        AND {COLUMNS['dutch_month_name']} = ?
+        WHERE {COLUMNS['date_key']} = :date_key
+        AND {COLUMNS['day_of_month']} = :day_of_month
+        AND {COLUMNS['month']} = :month
+        AND {COLUMNS['year']} = :year
+        AND {COLUMNS['english_dayname_of_week']} = :english_dayname_of_week
+        AND {COLUMNS['dutch_dayname_of_week']} = :dutch_dayname_of_week
+        AND {COLUMNS['english_month_name']} = :english_month_name
+        AND {COLUMNS['dutch_month_name']} = :dutch_month_name
     """
 
     run_custom_check(

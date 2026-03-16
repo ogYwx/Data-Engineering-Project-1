@@ -542,11 +542,31 @@ def update_DimTransportMode_SCD(engine):
 
 # nog aanpassen werkt nog niet krijg leeg tabel
 def update_DimDate(engine):
-    pass
+    try:
+        with engine.connect() as conn:
+
+            # truncate table and run procedure
+            conn.execute(text("CALL Populate_DimDate()"))
+            print("DimDate succesvol opgevult")
+
+            conn.commit()
+
+    except Exception as e:
+        print(f"Fout bij wegschrijven DimDate: {e}")
 
 # nog aanpassen werkt nog niet krijg leeg tabel
 def update_DimTime(engine): 
-    pass
+    try:
+        with engine.connect() as conn:
+
+            # truncate table and run procedure
+            conn.execute(text("CALL Populate_DimTime()"))
+            print("DimTime succesvol opgevult")
+
+            conn.commit()
+
+    except Exception as e:
+        print(f"Fout bij wegschrijven DimDate: {e}")
 
 # nog aanpassen werkt nog niet krijg leeg tabel
 def update_DimWeatherStation(engine):

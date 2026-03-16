@@ -7,7 +7,7 @@ BEGIN
         SET minute = 0;
 
         WHILE minute < 60 DO
-            INSERT INTO DimTime
+            INSERT IGNORE INTO DimTime
             VALUES (
                 hour * 100 + minute,
                 MAKETIME(hour, minute, 0),
