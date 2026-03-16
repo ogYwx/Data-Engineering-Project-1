@@ -446,10 +446,10 @@ def update_DimTransportMode_SCD(engine):
                 with engine.connect() as conn:
                     try:
                         conn.execute(text(
-                            "ALTER TABLE DimTransportMode ADD "
-                            "effective_date DATE DEFAULT GETDATE(), "
-                            "end_date DATE NULL, "
-                            "is_current BIT DEFAULT 1"
+                            "ALTER TABLE DimTransportMode"
+                            "ADD COLUMN effective_date DATE DEFAULT CURRENT_DATE,"
+                            "ADD COLUMN end_date DATE NULL,"
+                            "ADD COLUMN is_current TINYINT(1) DEFAULT 1"
                         ))
                         conn.commit()
                         conn.execute(text(
@@ -540,7 +540,6 @@ def update_DimTransportMode_SCD(engine):
         print("  Geen wijzigingen in vervoermiddelen")
 
 
-# nog aanpassen werkt nog niet krijg leeg tabel
 def update_DimDate(engine):
     try:
         with engine.connect() as conn:
@@ -554,7 +553,6 @@ def update_DimDate(engine):
     except Exception as e:
         print(f"Fout bij wegschrijven DimDate: {e}")
 
-# nog aanpassen werkt nog niet krijg leeg tabel
 def update_DimTime(engine): 
     try:
         with engine.connect() as conn:
@@ -1203,28 +1201,32 @@ def update_DimDepartment(engine):
 
 # nog aanpassen werkt nog niet krijg leeg tabel
 def update_DimEmployee(engine):
-    folder = Path('data-fietsvergoedingen/output_CSV')
+    try:
+        folder = Path('data-fietsvergoedingen/output_CSV')
 
-    with engine.begin() as conn:   # handles commit automatically
+        with engine.begin() as conn:   # handles commit automatically
 
-        for path in folder.rglob("*.csv"):
-            df = pd.read_csv(path)
+            for path in folder.rglob("*.csv"):
+                df = pd.read_csv(path)
 
-            rows = []
+                rows = []
 
-            for _, row in df.iterrows():
-                rows.append({
-                    "employee_key": int(row["PersoneelsID"]),
-                    "entity": row["Entiteit"]
-                })
+                for _, row in df.iterrows():
+                    rows.append({
+                        "employee_key": int(row["PersoneelsID"]),
+                        "entity": row["Entiteit"]
+                    })
 
-            conn.execute(
-                text("""
-                    INSERT IGNORE INTO DimEmployee (employee_key, entity)
-                    VALUES (:employee_key, :entity)
-                """),
-                rows
-            )
+                conn.execute(
+                    text("""
+                        INSERT IGNORE INTO DimEmployee (employee_key, entity)
+                        VALUES (:employee_key, :entity)
+                    """),
+                    rows
+                )
+        print("DimEployee opgevult.")
+    except Exception as e:
+        print(f"Fout bij wegschrijven van DimEployee:\n{e}")
 
 # nog aanpassen werkt nog niet krijg leeg tabel
 def update_FactDepartmentHeadCount(engine):
@@ -1232,78 +1234,81 @@ def update_FactDepartmentHeadCount(engine):
 
 # nog aanpassen werkt nog niet krijg leeg tabel
 def update_FactBikeKilometersEmployee(engine):
+    try:
+        folder = Path("data-fietsvergoedingen/output_CSV")
 
-    folder = Path("data-fietsvergoedingen/output_CSV")
+        with engine.begin() as conn:
 
-    with engine.begin() as conn:
+            # --- Load dimension tables once ---
+            departements = {
+                row.entity: row.departement_key
+                for row in conn.execute(text("SELECT departement_key, entity FROM DimDepartement"))
+            }
 
-        # --- Load dimension tables once ---
-        departements = {
-            row.entity: row.departement_key
-            for row in conn.execute(text("SELECT departement_key, entity FROM DimDepartement"))
-        }
+            locations = {
+                row.municipality: row.location_key
+                for row in conn.execute(text("SELECT location_key, municipality FROM DimLocation"))
+            }
 
-        locations = {
-            row.municipality: row.location_key
-            for row in conn.execute(text("SELECT location_key, municipality FROM DimLocation"))
-        }
+            transport_mode_key = conn.execute(
+                text("""
+                    SELECT transport_mode_key
+                    FROM DimTransportMode
+                    WHERE transport_mode_name = 'bike'
+                    LIMIT 1
+                """)
+            ).scalar()
 
-        transport_mode_key = conn.execute(
-            text("""
-                SELECT transport_mode_key
-                FROM DimTransportMode
-                WHERE transport_mode_name = 'bike'
-                LIMIT 1
-            """)
-        ).scalar()
+            rows_to_insert = []
 
-        rows_to_insert = []
+            # --- Process CSV files ---
+            for path in folder.rglob("*.csv"):
+                df = pd.read_csv(path)
 
-        # --- Process CSV files ---
-        for path in folder.rglob("*.csv"):
-            df = pd.read_csv(path)
+                for _, row in df.iterrows():
 
-            for _, row in df.iterrows():
+                    employee_key = int(row["PersoneelsID"])
+                    entity = row["Entiteit"]
+                    municipality = row["Vertrekplaats"]
+                    date = row["Datum"]
+                    distance = int(float(row["Afstand"]))
 
-                employee_key = int(row["PersoneelsID"])
-                entity = row["Entiteit"]
-                municipality = row["Vertrekplaats"]
-                date = row["Datum"]
-                distance = int(float(row["Afstand"]))
+                    date_key = int(date.replace("-", ""))
 
-                date_key = int(date.replace("-", ""))
+                    departement_key = departements.get(entity)
+                    location_key = locations.get(municipality)
 
-                departement_key = departements.get(entity)
-                location_key = locations.get(municipality)
+                    if departement_key is None or location_key is None:
+                        continue
 
-                if departement_key is None or location_key is None:
-                    continue
+                    rows_to_insert.append({
+                        "employee_key": employee_key,
+                        "departement_key": departement_key,
+                        "date_key": date_key,
+                        "location_key": location_key,
+                        "transport_mode_key": transport_mode_key,
+                        "total_kilometers": distance
+                    })
 
-                rows_to_insert.append({
-                    "employee_key": employee_key,
-                    "departement_key": departement_key,
-                    "date_key": date_key,
-                    "location_key": location_key,
-                    "transport_mode_key": transport_mode_key,
-                    "total_kilometers": distance
-                })
-
-        # --- Bulk insert ---
-        conn.execute(
-            text("""
-                INSERT IGNORE INTO FactBikeKilometersEmployee
-                (employee_key, departement_key, date_key, location_key, transport_mode_key, total_kilometers)
-                VALUES (
-                    :employee_key,
-                    :departement_key,
-                    :date_key,
-                    :location_key,
-                    :transport_mode_key,
-                    :total_kilometers
-                )
-            """),
-            rows_to_insert
-        )
+            # --- Bulk insert ---
+            conn.execute(
+                text("""
+                    INSERT IGNORE INTO FactBikeKilometersEmployee
+                    (employee_key, departement_key, date_key, location_key, transport_mode_key, total_kilometers)
+                    VALUES (
+                        :employee_key,
+                        :departement_key,
+                        :date_key,
+                        :location_key,
+                        :transport_mode_key,
+                        :total_kilometers
+                    )
+                """),
+                rows_to_insert
+            )
+        print()
+    except Exception as e:
+        print(f"Fout bij wegschrijven van FactBikeKilometersEmployee:\n{e}")
 
 
 # ===================== PIPELINE =====================
