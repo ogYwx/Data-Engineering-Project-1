@@ -2,7 +2,7 @@ import datetime
 import pandas as pd
 import glob
 import os
-import json
+import json             
 from sqlalchemy import create_engine, text
 
 def get_engine():
@@ -12,25 +12,28 @@ def get_engine():
 
 # ===================== DIM TABLES =====================
 
+# engine is een connectie naar de db
 def fill_DimDate(engine):
-    try:
+    try: 
         with engine.connect() as conn:
 
-            # drop procedure first
+            # drop procedure first om zeker te zijn dat we de nieuwste versie gebruiken en errors voorkomen
             conn.execute(text("DROP PROCEDURE IF EXISTS Populate_DimDate"))
             print("Procedure Populate_DimDate() succesvol gedropt")
 
-            # read and create procedure
+
+            # read and create procedure using with makes sure the file is properly closed after reading
             with open("DWH/DimDate_Procedure.sql", "r", encoding="utf-8") as file:
                 procedure_sql = file.read()
 
             conn.execute(text(procedure_sql))
             print("Procedure Populate_DimDate() succesvol aangemaakt")
 
-            # run procedure
-            conn.execute(text("CALL Populate_DimDate()"))
+            # run procedure using exec
+            conn.execute(text("EXEC Populate_DimDate()"))
             print("DimDate succesvol opgevult")
 
+            # save changes to the database
             conn.commit()
 
     except Exception as e:
@@ -53,7 +56,7 @@ def fill_DimTime(engine):
             print("Procedure Populate_DimTime() succesvol aangemaakt")
 
             # run procedure
-            conn.execute(text("CALL Populate_DimTime()"))
+            conn.execute(text("EXEC Populate_DimTime()"))
             print("DimTime succesvol opgevult")
 
             conn.commit()
@@ -135,15 +138,17 @@ def fill_DimLocation(engine):
         print("Geen locaties gevonden!")
         return
 
-    # Combineer en deduplicate op lat/lon
+    # Combineer en deduplicate op lat/lon zodat we geen dubbels hebben in de db
     df_all = pd.concat(all_locations, ignore_index=True)
     df_all = df_all.drop_duplicates(subset=['latitude', 'longitude']).reset_index(drop=True)
 
-    # Voeg location_key toe
+    # voeg location_key toe als auto-increment (startend vanaf 1) 
+    # dit is ook de primary key in de database, dus moet uniek zijn en mag niet null zijn
     df_all['location_key'] = range(1, len(df_all) + 1)
 
     # Zorg dat postal_code INT is (nullable → gebruik Int64)
     df_all['postal_code'] = pd.to_numeric(df_all['postal_code'], errors='coerce').astype('Int64')
+
 
     try:
         df_all = df_all.dropna(subset=["latitude", "longitude"]) # Verwijdert locaties zodner longitude en latitude
@@ -186,6 +191,7 @@ def fill_DimTransportMode(engine):
         .astype(float)
     )
 
+    # primary key toevoegen als auto-increment 
     df['transport_mode_key'] = range(1, len(df) + 1)
 
     try:
@@ -264,7 +270,7 @@ def fill_DimDepartment(engine):
     df_unique = df[['Entiteit']].drop_duplicates().reset_index(drop=True)
     df_unique = df_unique.rename(columns={'Entiteit': 'entity'})
 
-    # Voeg departement_key toe
+    # Voeg departement_key toe als auto-increment (startend vanaf 1)
     df_unique['departement_key'] = range(1, len(df_unique) + 1)
     
     # Data in database steken
@@ -291,7 +297,7 @@ def fill_DimBlueBikeLocation(engine):
     # Haal DimLocation op
     df_location = pd.read_sql("SELECT location_key, latitude, longitude FROM DimLocation", engine)
 
-    # Rond af voor merge
+    # Rond af voor merge voor beter match met DimLocation
     df['lat_round'] = pd.to_numeric(df['latitude'], errors='coerce').round(4)
     df['lon_round'] = pd.to_numeric(df['longitude'], errors='coerce').round(5)
     df_location['lat_round'] = pd.to_numeric(df_location['latitude'], errors='coerce').round(4)
@@ -299,6 +305,7 @@ def fill_DimBlueBikeLocation(engine):
 
     df_merged = df.merge(df_location[['location_key', 'lat_round', 'lon_round']], on=['lat_round', 'lon_round'], how='left')
 
+    # Verwijder locaties die niet konden gekoppeld worden aan DimLocation 
     if df_merged['location_key'].isna().any():
         missing = df_merged['location_key'].isna().sum()
         print(f"WAARSCHUWING: {missing} blue bike locaties niet gekoppeld aan DimLocation")
@@ -306,10 +313,11 @@ def fill_DimBlueBikeLocation(engine):
 
     df_merged['location_key'] = df_merged['location_key'].astype(int)
 
-    # Bepaal slot_type
+    # Bepaal slot_type 
     type_col = 'type' if 'type' in df_merged.columns else None
 
     df_final = pd.DataFrame({
+        # gebruik id als primary key voor blue bike locaties, want is uniek 
         'blue_bikes_location_key': df_merged['id'],
         'location_key': df_merged['location_key'],
         'slot_type': df_merged[type_col] if type_col else 'blue-bike',
@@ -317,7 +325,7 @@ def fill_DimBlueBikeLocation(engine):
         'location_description': df_merged['name'] if 'name' in df_merged.columns else None
     })
 
-    # Dedupliceer op key
+    # Dedupliceer op blue_bikes_location_key, want dat is de primary key in de database en moet uniek zijn zodat we geen errors krijgen bij het wegschrijven naar de database
     df_final = df_final.drop_duplicates(subset=['blue_bikes_location_key']).reset_index(drop=True)
 
     try:
@@ -385,7 +393,7 @@ def fill_DimCountingPoint(engine):
     df = pd.read_csv(bestand, sep=';')
     print(f"{len(df)} telpalen ingelezen uit {os.path.basename(bestand)}")
 
-    # === Richtingen ophalen uit de aparte telbestanden ===
+    # Richtingen ophalen uit de aparte telbestanden
     telpalen_map = "data-telpalen"
     richtingen = {}
 
@@ -581,13 +589,13 @@ def fill_DimCountingPoint(engine):
         elif db_type in ('datetime', 'datetime2', 'date'):
             df_final[col] = pd.to_datetime(df_final[col], errors='coerce')
 
-    # Verwijder eventuele duplicaten
+    # Verwijder eventuele duplicate primary keys zodat we geen errors krijgen bij het wegschrijven naar de database
     df_final = df_final.drop_duplicates(subset=['counting_point_key']).reset_index(drop=True)
 
     print(f"  {len(df_final)} telpalen klaar om weg te schrijven")
     print(f"  Kolommen: {list(df_final.columns)}")
 
-    # === Schrijf weg naar de database ===
+    # === Schrijf weg naar de database === 
     try:
         df_final.to_sql('DimCountingPoint', engine, if_exists='append', index=False)
         print(f"Gelukt! {len(df_final)} telpalen toegevoegd aan DimCountingPoint")
@@ -905,7 +913,7 @@ def fill_FactBikeKilometersEmployee(engine):
 
 def fill_FactCountings(engine): 
     """Vul FactCountings met telgegevens uit telpalen CSV bestanden."""
-    import datetime
+
     
     telpalen_map = "data-telpalen"
     
@@ -937,7 +945,7 @@ def fill_FactCountings(engine):
             bestandsnaam = os.path.basename(bestand).replace('.csv', '')
             telpunt_id = bestandsnaam.split('_')[-1] if '_' in bestandsnaam else bestandsnaam
             
-            # Voeg de foreign key toe aan de data
+            # Voeg de foreign key toe aan de data vanuit DimCountingPoint
             df_temp['counting_point_key'] = int(telpunt_id)
             dfs_met_key.append(df_temp)
             print(f"  - {len(df_temp)} rijen uit {os.path.basename(bestand)}")

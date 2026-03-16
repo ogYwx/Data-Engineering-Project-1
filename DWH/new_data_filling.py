@@ -545,7 +545,7 @@ def update_DimDate(engine):
         with engine.connect() as conn:
 
             # truncate table and run procedure
-            conn.execute(text("CALL Populate_DimDate()"))
+            conn.execute(text("EXEC Populate_DimDate()"))
             print("DimDate succesvol opgevult")
 
             conn.commit()
@@ -558,7 +558,7 @@ def update_DimTime(engine):
         with engine.connect() as conn:
 
             # truncate table and run procedure
-            conn.execute(text("CALL Populate_DimTime()"))
+            conn.execute(text("EXEC Populate_DimTime()"))
             print("DimTime succesvol opgevult")
 
             conn.commit()
@@ -1201,10 +1201,8 @@ def update_DimDepartment(engine):
 
 # nog aanpassen werkt nog niet krijg leeg tabel
 def update_DimEmployee(engine):
-    try:
-        folder = Path('data-fietsvergoedingen/output_CSV')
-
-        with engine.begin() as conn:   # handles commit automatically
+    folder = Path('data-fietsvergoedingen/output_CSV')
+    with engine.begin() as conn:
 
             for path in folder.rglob("*.csv"):
                 df = pd.read_csv(path)
@@ -1217,16 +1215,16 @@ def update_DimEmployee(engine):
                         "entity": row["Entiteit"]
                     })
 
-                conn.execute(
-                    text("""
-                        INSERT IGNORE INTO DimEmployee (employee_key, entity)
+            conn.execute(
+                text("""
+                    IF NOT EXISTS (SELECT 1 FROM DimEmployee WHERE employee_key = :employee_key)
+                    BEGIN
+                        INSERT INTO DimEmployee (employee_key, entity)
                         VALUES (:employee_key, :entity)
-                    """),
-                    rows
-                )
-        print("DimEployee opgevult.")
-    except Exception as e:
-        print(f"Fout bij wegschrijven van DimEployee:\n{e}")
+                    END
+                """),
+                rows
+            )
 
 # nog aanpassen werkt nog niet krijg leeg tabel
 def update_FactDepartmentHeadCount(engine):
@@ -1250,14 +1248,13 @@ def update_FactBikeKilometersEmployee(engine):
                 for row in conn.execute(text("SELECT location_key, municipality FROM DimLocation"))
             }
 
-            transport_mode_key = conn.execute(
-                text("""
-                    SELECT transport_mode_key
-                    FROM DimTransportMode
-                    WHERE transport_mode_name = 'bike'
-                    LIMIT 1
-                """)
-            ).scalar()
+        transport_mode_key = conn.execute(
+            text("""
+                SELECT TOP 1 transport_mode_key
+                FROM DimTransportMode
+                WHERE transport_mode_name = 'bike'
+            """)
+        ).scalar()
 
             rows_to_insert = []
 
@@ -1290,10 +1287,19 @@ def update_FactBikeKilometersEmployee(engine):
                         "total_kilometers": distance
                     })
 
-            # --- Bulk insert ---
-            conn.execute(
-                text("""
-                    INSERT IGNORE INTO FactBikeKilometersEmployee
+        # --- Bulk insert ---
+        conn.execute(
+            text("""
+                IF NOT EXISTS (
+                    SELECT 1 FROM FactBikeKilometersEmployee 
+                    WHERE employee_key = :employee_key 
+                      AND departement_key = :departement_key 
+                      AND date_key = :date_key 
+                      AND location_key = :location_key 
+                      AND transport_mode_key = :transport_mode_key
+                )
+                BEGIN
+                    INSERT INTO FactBikeKilometersEmployee
                     (employee_key, departement_key, date_key, location_key, transport_mode_key, total_kilometers)
                     VALUES (
                         :employee_key,
@@ -1303,12 +1309,10 @@ def update_FactBikeKilometersEmployee(engine):
                         :transport_mode_key,
                         :total_kilometers
                     )
-                """),
-                rows_to_insert
-            )
-        print()
-    except Exception as e:
-        print(f"Fout bij wegschrijven van FactBikeKilometersEmployee:\n{e}")
+                END
+            """),
+            rows_to_insert
+        )
 
 
 # ===================== PIPELINE =====================

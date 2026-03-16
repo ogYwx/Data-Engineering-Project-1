@@ -18,3 +18,4 @@ myenv/
 .env
 data-fietsvergoeding
 .DS_Store
+.vscode
