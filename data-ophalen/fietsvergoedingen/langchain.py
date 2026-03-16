@@ -4,7 +4,7 @@ from mail_puller import collect_json
 from datetime import date
 import os
 
-folder = Path("data-fietsvergoeding")
+folder = Path("data-fietsvergoedingen")
 folder.mkdir(exist_ok=True)
 
 model = ChatGroq(
@@ -15,9 +15,10 @@ model = ChatGroq(
 
 def mail_naar_gestructureerde_csv():
     mails = collect_json()
+    num_converted = 0
 
     if len(mails) == 0:
-        print("Geen mails beschikbaar. Run het bestand data-ophalen/fietsvergoeding/gmailAPI.py")
+        print("Geen mails beschikbaar. Run het bestand data-ophalen/fietsvergoedingen/gmailAPI.py")
 
     else:
         for mail in mails:
@@ -51,6 +52,7 @@ def mail_naar_gestructureerde_csv():
                         with open(output_file, 'w') as f:
                             f.write(response.content.replace('"', ''))
                         print(f"{output_file} succesvol aangemaakt.")
+                        num_converted += 1
 
                     else:
                         print('Mail bevat niet genoeg info voor een CSV.')
@@ -59,7 +61,8 @@ def mail_naar_gestructureerde_csv():
                     print('Mail heeft geen betrekking tot een aanvraag voor een fietsvergoeding.')
                     print(f"GROQ response: {response.content}")
 
-                print('---')
+            print('---')
+    print(f"{num_converted} mails geconverteerd naar CSV.")
 
 if __name__ == '__main__':
     mail_naar_gestructureerde_csv()

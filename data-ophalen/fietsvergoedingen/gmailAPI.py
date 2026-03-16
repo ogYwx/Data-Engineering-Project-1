@@ -8,10 +8,9 @@ from googleapiclient.discovery import build
 
 SCOPES = ['https://www.googleapis.com/auth/gmail.readonly'] # moet alleen mails kunnen lezen
 
-output_folder = Path("data-fietsvergoeding")
+output_folder = Path("data-fietsvergoedingen")
 folder = Path("data-ophalen/fietsvergoedingen")
 credentials = folder / "credentials.json"
-num_saved = 0
 
 def authenticate():
     creds = None
@@ -20,7 +19,7 @@ def authenticate():
     else:
         flow = InstalledAppFlow.from_client_secrets_file(credentials, SCOPES)
         creds = flow.run_local_server(port=0)
-        with open('token.json', 'w') as token:
+        with open(folder / 'token.json', 'w') as token:
             token.write(creds.to_json())
     return creds
 
@@ -90,6 +89,7 @@ def fetch_emails(service, max_results=50):
     return email_data
 
 def save_data(data):
+    num_saved = 0
     os.makedirs(output_folder, exist_ok=True)
     #os.makedirs(output_folder / 'mails_CSV', exist_ok=True)
     os.makedirs(output_folder / 'mails_JSON', exist_ok=True)
@@ -102,13 +102,14 @@ def save_data(data):
         if not os.path.exists(output_folder / f'mails_JSON/{filename}.*'): # Slaat alleen nieuwe mails op.
             df.to_json(output_folder / f'mails_JSON/{filename}.json', orient='records', indent=2)
             num_saved += 1
+    return num_saved
 
 def main():
     creds = authenticate()
     service = build('gmail', 'v1', credentials=creds)
 
     emails = fetch_emails(service, max_results=100)
-    save_data(emails)
+    num_saved = save_data(emails)
 
     print(f"Successvol {num_saved} emails in JSON opgeslagen!")
 
