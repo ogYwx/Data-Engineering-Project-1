@@ -3,29 +3,27 @@ AS
 BEGIN
     SET NOCOUNT ON;
 
-    -- Gebruik een Engelse taal setting in de sessie om DAYNAME en MONTHNAME stabiel te houden
-    SET LANGUAGE English;
-
     WITH dates AS (
         SELECT CAST('2016-01-01' AS DATE) AS d
         UNION ALL
         SELECT DATEADD(DAY, 1, d)
         FROM dates
-        WHERE d < CAST(GETDATE() AS DATE)
+        WHERE d < CAST('2030-12-31' AS DATE) 
     )
     INSERT INTO DimDate
     SELECT
         CAST(CONVERT(VARCHAR(8), d, 112) AS INT) AS DateKey,
         DAY(d) AS DayOfMonth,
-        DATENAME(WEEKDAY, d) AS DayNameEN,
-        CASE DATENAME(WEEKDAY, d)
-            WHEN 'Monday' THEN 'Maandag'
-            WHEN 'Tuesday' THEN 'Dinsdag'
-            WHEN 'Wednesday' THEN 'Woensdag'
-            WHEN 'Thursday' THEN 'Donderdag'
-            WHEN 'Friday' THEN 'Vrijdag'
-            WHEN 'Saturday' THEN 'Zaterdag'
-            WHEN 'Sunday' THEN 'Zondag'
+        -- FORMAT forceert altijd de Engelse taal, ongeacht serverinstellingen
+        FORMAT(d, 'dddd', 'en-US') AS DayNameEN,
+        CASE FORMAT(d, 'dddd', 'en-US')
+            WHEN 'Monday' THEN 'maandag'
+            WHEN 'Tuesday' THEN 'dinsdag'
+            WHEN 'Wednesday' THEN 'woensdag'
+            WHEN 'Thursday' THEN 'donderdag'
+            WHEN 'Friday' THEN 'vrijdag'
+            WHEN 'Saturday' THEN 'zaterdag'
+            WHEN 'Sunday' THEN 'zondag'
         END AS DayNameNL,
         DATEPART(WEEKDAY, d) AS DayOfWeek1,
         DATEPART(WEEKDAY, d) AS DayOfWeek2,
@@ -36,25 +34,25 @@ BEGIN
         DATEPART(WEEK, d) AS Week2,
         DATEPART(WEEK, d) AS Week3,
         MONTH(d) AS MonthNumber,
-        DATENAME(MONTH, d) AS MonthNameEN,
-        CASE DATENAME(MONTH, d)
-            WHEN 'January' THEN 'Januari'
-            WHEN 'February' THEN 'Februari'
-            WHEN 'March' THEN 'Maart'
-            WHEN 'April' THEN 'April'
-            WHEN 'May' THEN 'Mei'
-            WHEN 'June' THEN 'Juni'
-            WHEN 'July' THEN 'Juli'
-            WHEN 'August' THEN 'Augustus'
-            WHEN 'September' THEN 'September'
-            WHEN 'October' THEN 'Oktober'
-            WHEN 'November' THEN 'November'
-            WHEN 'December' THEN 'December'
+        FORMAT(d, 'MMMM', 'en-US') AS MonthNameEN,
+        CASE FORMAT(d, 'MMMM', 'en-US')
+            WHEN 'January' THEN 'januari'
+            WHEN 'February' THEN 'februari'
+            WHEN 'March' THEN 'maart'
+            WHEN 'April' THEN 'april'
+            WHEN 'May' THEN 'mei'
+            WHEN 'June' THEN 'juni'
+            WHEN 'July' THEN 'juli'
+            WHEN 'August' THEN 'augustus'
+            WHEN 'September' THEN 'september'
+            WHEN 'October' THEN 'oktober'
+            WHEN 'November' THEN 'november'
+            WHEN 'December' THEN 'december'
         END AS MonthNameNL,
         ((MONTH(d)-1) % 3) + 1 AS MonthOfQuarter,
         CONCAT('Q', DATEPART(QUARTER, d)) AS QuarterName,
         YEAR(d) AS YearNumber,
-        CASE DATENAME(MONTH, d)
+        CASE FORMAT(d, 'MMMM', 'en-US')
             WHEN 'January' THEN CONCAT('jan/', YEAR(d))
             WHEN 'February' THEN CONCAT('feb/', YEAR(d))
             WHEN 'March' THEN CONCAT('mrt/', YEAR(d))
@@ -89,4 +87,3 @@ BEGIN
     )
     OPTION (MAXRECURSION 10000);
 END;
-GO

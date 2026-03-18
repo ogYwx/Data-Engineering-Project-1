@@ -85,6 +85,6 @@ def test_countingpoint_locations_count_in_municipality(db, municipality, expecte
         name=f"aantal records voor telpalen in {municipality}",
         sql=sql,
         expected=expected_count,
-        params=(municipality),
+        params=(municipality,), 
     )
 

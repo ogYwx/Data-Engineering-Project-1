@@ -36,4 +36,3 @@ BEGIN
         SET @hour = @hour + 1;
     END
 END;
-GO

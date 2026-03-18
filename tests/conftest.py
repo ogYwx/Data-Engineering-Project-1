@@ -1,7 +1,7 @@
 import pytest
 import operator
 from collections import defaultdict
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine
 import json
 
 
@@ -14,21 +14,22 @@ OPS = {
     "<=": operator.le,
 }
 
-
 VALIDATION_RESULTS = []
 
 
 @pytest.fixture(scope="session")
 def db():
-    # Load MySQL connection string from JSON
-    conn_str = json.load(open('DWH/connection_string.json', 'r'))["connection_string"]
+    with open("DWH/connection_string.json", "r", encoding="utf-8") as f:
+        conn_str = json.load(f)["connection_string"]
 
-    # Use SQLAlchemy engine
-    engine = create_engine(conn_str)
+    engine = create_engine(
+        conn_str,
+        future=True,
+        pool_pre_ping=True
+    )
+
     conn = engine.connect()
-
     yield conn
-
     conn.close()
     engine.dispose()
 
@@ -44,7 +45,7 @@ def record_result(table, name, expected, actual, success):
 
 
 def run_check(db, check):
-    row = db.execute(text(check["sql"])).fetchone()
+    row = db.exec_driver_sql(check["sql"]).fetchone()
     actual = row[0] if row else None
 
     success = OPS[check["op"]](actual, check["expected"])
@@ -67,9 +68,9 @@ def run_check(db, check):
 
 def run_custom_check(db, table, name, sql, expected, params=None):
     if params is None:
-        row = db.execute(text(sql)).fetchone()
+        row = db.exec_driver_sql(sql).fetchone()
     else:
-        row = db.execute(text(sql), params).fetchone()
+        row = db.exec_driver_sql(sql, params).fetchone()
 
     actual = row[0] if row else None
     success = actual == expected
@@ -86,6 +87,56 @@ def run_custom_check(db, table, name, sql, expected, params=None):
         f"[{table}] {name} mislukt\n"
         f"SQL: {sql}\n"
         f"Verwacht: {expected}\n"
+        f"Gekregen: {actual}"
+    )
+
+
+def run_range_check(db, table, name, sql, min_expected, max_expected, params=None):
+    if params is None:
+        row = db.exec_driver_sql(sql).fetchone()
+    else:
+        row = db.exec_driver_sql(sql, params).fetchone()
+
+    actual = row[0] if row else None
+    success = actual is not None and min_expected <= actual <= max_expected
+
+    record_result(
+        table=table,
+        name=name,
+        expected=f"{min_expected}..{max_expected}",
+        actual=actual,
+        success=success,
+    )
+
+    assert success, (
+        f"[{table}] {name} mislukt\n"
+        f"SQL: {sql}\n"
+        f"Verwacht tussen {min_expected} en {max_expected}\n"
+        f"Gekregen: {actual}"
+    )
+
+
+def run_tolerance_check(db, table, name, sql, expected, tolerance=0.01, params=None):
+    if params is None:
+        row = db.exec_driver_sql(sql).fetchone()
+    else:
+        row = db.exec_driver_sql(sql, params).fetchone()
+
+    actual = row[0] if row else None
+    success = actual is not None and abs(float(actual) - float(expected)) <= tolerance
+
+    record_result(
+        table=table,
+        name=name,
+        expected=f"{expected} ± {tolerance}",
+        actual=actual,
+        success=success,
+    )
+
+    assert success, (
+        f"[{table}] {name} mislukt\n"
+        f"SQL: {sql}\n"
+        f"Verwacht: {expected} ± {tolerance}\n"
         f"Gekregen: {actual}"
     )
 
@@ -131,55 +182,3 @@ def pytest_sessionfinish(session, exitstatus):
     print(f"Totaal gefaald : {total_failed}")
     print(f"Totaal checks  : {total_passed + total_failed}")
     print("=" * 70)
-
-
-def run_range_check(db, table, name, sql, min_expected, max_expected, params=None):
-    if params:
-        row = db.execute(text(sql), params).fetchone()
-    else:
-        row = db.execute(text(sql)).fetchone()
-
-    actual = row[0] if row else None
-
-    success = min_expected <= actual <= max_expected
-
-    VALIDATION_RESULTS.append({
-        "table": table,
-        "name": name,
-        "expected": f"{min_expected}..{max_expected}",
-        "actual": actual,
-        "success": success,
-    })
-
-    assert success, (
-        f"[{table}] {name} mislukt\n"
-        f"SQL: {sql}\n"
-        f"Verwacht tussen {min_expected} en {max_expected}\n"
-        f"Gekregen: {actual}"
-    )
-
-
-def run_tolerance_check(db, table, name, sql, expected, tolerance=0.01, params=None):
-    if params is None:
-        row = db.execute(text(sql)).fetchone()
-    else:
-        row = db.execute(text(sql), params).fetchone()
-
-    actual = row[0] if row else None
-
-    success = actual is not None and abs(float(actual) - float(expected)) <= tolerance
-
-    record_result(
-        table=table,
-        name=name,
-        expected=f"{expected} ± {tolerance}",
-        actual=actual,
-        success=success,
-    )
-
-    assert success, (
-        f"[{table}] {name} mislukt\n"
-        f"SQL: {sql}\n"
-        f"Verwacht: {expected} ± {tolerance}\n"
-        f"Gekregen: {actual}"
-    )

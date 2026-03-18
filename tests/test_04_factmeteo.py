@@ -11,8 +11,8 @@ TABLE_LEFT = 'DimWeatherstation'
 TABLE_RIGHT = 'FactMeteo'
 
 COLUMNS_LEFT = {
-    "weatherstation_key": "weatherstation_key",
-    "weatherstation_name": "weatherstation_name",
+    "weatherstation_key": "WeatherStationKey",
+    "weatherstation_name": "Name",
     "zipcode": "zipcode",
     "municipality": "municipality",
     "province": "province",
@@ -21,12 +21,12 @@ COLUMNS_LEFT = {
 }
 
 COLUMNS_RIGHT = {
-    "date_key": "date_key",
-    "weatherstation_key": "weatherstation_key",
-    "precip_quantity": "precip_quantity",
-    "avg_temp": "temp_avg",
-    "max_temp": "temp_max",    
-    "min_temp": "temp_min",
+    "date_key": "DateKey",
+    "weatherstation_key": "WeatherStationKey",
+    "precip_quantity": "PrecipQuantity",
+    "avg_temp": "TempAvg",
+    "max_temp": "TempMax",    
+    "min_temp": "TempMin",
 }
 
 check = table(TABLE_RIGHT)

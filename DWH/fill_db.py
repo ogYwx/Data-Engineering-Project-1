@@ -15,26 +15,22 @@ def get_engine():
 # engine is een connectie naar de db
 def fill_DimDate(engine):
     try: 
-        with engine.connect() as conn:
+        # 1. Add execution_options for AUTOCOMMIT
+        with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
 
-            # drop procedure first om zeker te zijn dat we de nieuwste versie gebruiken en errors voorkomen
             conn.execute(text("DROP PROCEDURE IF EXISTS Populate_DimDate"))
             print("Procedure Populate_DimDate() succesvol gedropt")
 
-
-            # read and create procedure using with makes sure the file is properly closed after reading
             with open("DWH/DimDate_Procedure.sql", "r", encoding="utf-8") as file:
                 procedure_sql = file.read()
 
             conn.execute(text(procedure_sql))
             print("Procedure Populate_DimDate() succesvol aangemaakt")
 
-            # run procedure using exec
-            conn.execute(text("EXEC Populate_DimDate()"))
+            conn.execute(text("EXEC Populate_DimDate"))
             print("DimDate succesvol opgevult")
 
-            # save changes to the database
-            conn.commit()
+           
 
     except Exception as e:
         print(f"Fout bij wegschrijven DimDate: {e}")
@@ -42,24 +38,22 @@ def fill_DimDate(engine):
 
 def fill_DimTime(engine):
     try:
-        with engine.connect() as conn:
+        # 1. Add execution_options for AUTOCOMMIT
+        with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
 
-            # drop procedure first
             conn.execute(text("DROP PROCEDURE IF EXISTS Populate_DimTime"))
             print("Procedure Populate_DimTime() succesvol gedropt")
 
-            # read and create procedure
             with open("DWH/DimTime_Procedure.sql", "r", encoding="utf-8") as file:
                 procedure_sql = file.read()
 
             conn.execute(text(procedure_sql))
             print("Procedure Populate_DimTime() succesvol aangemaakt")
 
-            # run procedure
-            conn.execute(text("EXEC Populate_DimTime()"))
+            conn.execute(text("EXEC Populate_DimTime"))
             print("DimTime succesvol opgevult")
 
-            conn.commit()
+
 
     except Exception as e:
         print(f"Fout bij wegschrijven DimDate: {e}")
@@ -72,65 +66,131 @@ def fill_DimLocation(engine):
     - bluebike_locations_*.csv (blue bike locaties)
     - telpalen_loc.csv (telpalen)
     """
+
     all_locations = []
 
-       # 1. Weerstations
+    province_map = {
+        'Antwerpen': 'Antwerpen',
+        'Limburg': 'Limburg',
+        'West-Vlaanderen': 'West-Vlaanderen',
+        'Oost-Vlaanderen': 'Oost-Vlaanderen',
+        'Luxembourg': 'Luxemburg',
+        'Luxemburg': 'Luxemburg',
+        'Liège': 'Luik',
+        'Liege': 'Luik',
+        'Luik': 'Luik',
+        'Namur': 'Namen',
+        'Namen': 'Namen'
+    }
+
+    # ===================== 1. Weerstations =====================
     bestand = "data/aws_station.csv"
     if os.path.exists(bestand):
         df = pd.read_csv(bestand)
-        # Parse latitude en longitude uit the_geom kolom: "POINT (lat lon)"
-        if 'the_geom' in df.columns and 'Latitude' not in df.columns:
-            coords = df['the_geom'].str.extract(r'POINT\s*\(\s*([^\s]+)\s+([^\s\)]+)\s*\)')
-            df['Latitude'] = coords[0].astype(float)
-            df['Longitude'] = coords[1].astype(float)
+
+        if 'the_geom' in df.columns and ('Latitude' not in df.columns or 'Longitude' not in df.columns):
+            coords = df['the_geom'].astype(str).str.extract(
+                r'POINT\s*\(\s*([^\s]+)\s+([^\s\)]+)\s*\)'
+            )
+            df['Latitude'] = pd.to_numeric(coords[0], errors='coerce')
+            df['Longitude'] = pd.to_numeric(coords[1], errors='coerce')
+
         if 'Latitude' in df.columns and 'Longitude' in df.columns:
-            loc = df[['Latitude', 'Longitude']].copy()
-            loc = loc.rename(columns={'Latitude': 'latitude', 'Longitude': 'longitude'})
-            loc['postal_code'] = df['postcode']
-            loc['municipality'] = df['gemeente']
-            loc['main_municipality'] = df['gemeente']
-            loc['province'] = df['provincie']
+            loc = pd.DataFrame()
+            loc['latitude'] = pd.to_numeric(df['Latitude'], errors='coerce')
+            loc['longitude'] = pd.to_numeric(df['Longitude'], errors='coerce')
+            loc['postal_code'] = pd.to_numeric(df['postcode'], errors='coerce') if 'postcode' in df.columns else None
+            loc['municipality'] = df['gemeente'].astype(str).str.strip() if 'gemeente' in df.columns else None
+            loc['main_municipality'] = df['gemeente'].astype(str).str.strip() if 'gemeente' in df.columns else None
+
+            if 'provincie' in df.columns:
+                loc['province'] = (
+                    df['provincie']
+                    .astype(str)
+                    .str.strip()
+                    .replace(province_map)
+                )
+            else:
+                loc['province'] = None
+
             all_locations.append(loc)
             print(f"  - {len(loc)} locaties uit aws_station.csv")
 
-    # 2. Blue bike locaties
+    # ===================== 2. Blue bike locaties =====================
     csv_files = glob.glob("data/bluebike_locations_*.csv")
     for f in csv_files:
         df = pd.read_csv(f)
+
         if 'latitude' in df.columns and 'longitude' in df.columns:
-            loc = df[['latitude', 'longitude']].copy()
+            loc = pd.DataFrame()
+            loc['latitude'] = pd.to_numeric(df['latitude'], errors='coerce')
+            loc['longitude'] = pd.to_numeric(df['longitude'], errors='coerce')
             loc['postal_code'] = None
             loc['municipality'] = None
             loc['main_municipality'] = None
             loc['province'] = None
+
             all_locations.append(loc)
             print(f"  - {len(loc)} locaties uit {os.path.basename(f)}")
 
-    # 3. Telpalen
+    # ===================== 3. Telpalen =====================
     bestand = "data/telpalen_loc.csv"
     if os.path.exists(bestand):
         df = pd.read_csv(bestand, sep=';')
+
         col_mapping = {}
         for col in df.columns:
-            if col.lower() == 'latitude':
+            cl = col.lower().strip()
+            if cl == 'latitude':
                 col_mapping[col] = 'latitude'
-            elif col.lower() == 'longitude':
+            elif cl == 'longitude':
                 col_mapping[col] = 'longitude'
-            elif col.lower() in ('postalcode', 'postal_code'):
+            elif cl in ('postalcode', 'postal_code', 'zipcode'):
                 col_mapping[col] = 'postal_code'
-            elif col.lower() == 'municipality':
+            elif cl in ('municipality', 'gemeente', 'city'):
                 col_mapping[col] = 'municipality'
-            elif col.lower() == 'main_municipality':
+            elif cl in ('main_municipality', 'hoofdgemeente', 'deelgemeente'):
                 col_mapping[col] = 'main_municipality'
-            elif col.lower() == 'province':
+            elif cl in ('province', 'provincie'):
                 col_mapping[col] = 'province'
-        
+            elif cl in ('name', 'naam', 'location', 'locatie'):
+                col_mapping[col] = 'counting_point_name'
+
+
         df = df.rename(columns=col_mapping)
+
         needed = ['latitude', 'longitude', 'postal_code', 'municipality', 'main_municipality', 'province']
         for col in needed:
             if col not in df.columns:
                 df[col] = None
+
         loc = df[needed].copy()
+        loc['latitude'] = pd.to_numeric(loc['latitude'], errors='coerce')
+        loc['longitude'] = pd.to_numeric(loc['longitude'], errors='coerce')
+        loc['postal_code'] = pd.to_numeric(loc['postal_code'], errors='coerce')
+
+        loc['municipality'] = (
+            loc['municipality']
+            .astype(str)
+            .str.strip()
+            .replace({'nan': None, 'None': None, '': None})
+        )
+
+        loc['main_municipality'] = (
+            loc['main_municipality']
+            .astype(str)
+            .str.strip()
+            .replace({'nan': None, 'None': None, '': None})
+        )
+
+        loc['province'] = (
+            loc['province']
+            .astype(str)
+            .str.strip()
+            .replace({'nan': None, 'None': None, '': None})
+            .replace(province_map)
+        )
+
         all_locations.append(loc)
         print(f"  - {len(loc)} locaties uit telpalen_loc.csv")
 
@@ -138,24 +198,36 @@ def fill_DimLocation(engine):
         print("Geen locaties gevonden!")
         return
 
-    # Combineer en deduplicate op lat/lon zodat we geen dubbels hebben in de db
+    # ===================== Combineer en opschonen =====================
     df_all = pd.concat(all_locations, ignore_index=True)
-    df_all = df_all.drop_duplicates(subset=['latitude', 'longitude']).reset_index(drop=True)
 
-    # voeg location_key toe als auto-increment (startend vanaf 1) 
-    # dit is ook de primary key in de database, dus moet uniek zijn en mag niet null zijn
-    df_all['location_key'] = range(1, len(df_all) + 1)
+    df_all = df_all.dropna(subset=['latitude', 'longitude'])
 
-    # Zorg dat postal_code INT is (nullable → gebruik Int64)
+    df_all['latitude'] = pd.to_numeric(df_all['latitude'], errors='coerce').round(6)
+    df_all['longitude'] = pd.to_numeric(df_all['longitude'], errors='coerce').round(6)
     df_all['postal_code'] = pd.to_numeric(df_all['postal_code'], errors='coerce').astype('Int64')
 
+    for col in ['municipality', 'main_municipality', 'province']:
+        df_all[col] = (
+            df_all[col]
+            .astype(str)
+            .str.strip()
+            .replace({'nan': None, 'None': None, '': None})
+        )
+
+    df_all = df_all.drop_duplicates(subset=['latitude', 'longitude']).reset_index(drop=True)
+    df_all['location_key'] = range(1, len(df_all) + 1)
+
+    df_all = df_all[
+        ['location_key', 'latitude', 'longitude', 'postal_code', 'municipality', 'main_municipality', 'province']
+    ]
 
     try:
-        df_all = df_all.dropna(subset=["latitude", "longitude"]) # Verwijdert locaties zodner longitude en latitude
         df_all.to_sql('DimLocation', engine, if_exists='append', index=False)
-        print(f"Gelukt! {len(df_all)} locaties toegevoegd aan DimLocation") # len(df_all) != aantal rijen toegevoegd
+        print(f"Gelukt! {len(df_all)} locaties toegevoegd aan DimLocation")
     except Exception as e:
         print(f"Fout bij wegschrijven DimLocation: {e}")
+
 
 
 def fill_DimTransportMode(engine):
@@ -202,7 +274,6 @@ def fill_DimTransportMode(engine):
 
 
 def fill_DimWeatherStation(engine):
-    """Vul DimWeatherStation met weerstations uit aws_station.csv."""
     bestand = "data/aws_station.csv"
     if not os.path.exists(bestand):
         print("Geen weerstations CSV bestand gevonden")
@@ -211,45 +282,64 @@ def fill_DimWeatherStation(engine):
     print(f"Bestand gevonden: {os.path.basename(bestand)}")
     df = pd.read_csv(bestand)
     print(f"{len(df)} weerstations ingelezen")
-    print(f"  Kolommen in CSV: {list(df.columns)}")
+    print(f"Kolommen in CSV: {list(df.columns)}")
 
-    df_location = pd.read_sql("SELECT location_key, latitude, longitude FROM DimLocation", engine)
-    df = df.merge(df_location, how='inner', left_on=['Latitude', 'Longitude'], right_on=['latitude', 'longitude'])
-    df = df.drop(['Latitude', 'Longitude', 'latitude', 'longitude'], axis=1)
+    # Indien nodig coordinates uit the_geom halen
+    if 'the_geom' in df.columns and ('Latitude' not in df.columns or 'Longitude' not in df.columns):
+        coords = df['the_geom'].str.extract(r'POINT\s*\(\s*([^\s]+)\s+([^\s\)]+)\s*\)')
+        df['Latitude'] = pd.to_numeric(coords[0], errors='coerce')
+        df['Longitude'] = pd.to_numeric(coords[1], errors='coerce')
 
-    # Hernoem kolommen naar wat de database verwacht
-    rename_map = {}
-    for col in df.columns:
-        cl = col.lower().strip()
-        if cl == 'point':
-            rename_map[col] = 'Point'
-        elif cl == 'altitude':
-            rename_map[col] = 'Altitude'
-    df = df.rename(columns=rename_map)
+    # Haal extra locatievelden op uit DimLocation
+    df_location = pd.read_sql("""
+        SELECT
+            location_key,
+            latitude,
+            longitude,
+            postal_code,
+            province
+        FROM DimLocation
+    """, engine)
 
-    # WeatherStationID is verplicht
+    # Zelfde rounding voor veilige match
+    df['lat_round'] = pd.to_numeric(df['Latitude'], errors='coerce').round(6)
+    df['lon_round'] = pd.to_numeric(df['Longitude'], errors='coerce').round(6)
+
+    df_location['lat_round'] = pd.to_numeric(df_location['latitude'], errors='coerce').round(6)
+    df_location['lon_round'] = pd.to_numeric(df_location['longitude'], errors='coerce').round(6)
+
+    df = df.merge(
+        df_location[['location_key', 'latitude', 'longitude', 'postal_code', 'province', 'lat_round', 'lon_round']],
+        how='left',
+        on=['lat_round', 'lon_round']
+    )
+
     if 'WeatherStationID' not in df.columns:
-        print("  Geen station code kolom gevonden!")
+        print("Geen kolom WeatherStationID gevonden")
         return
 
-    # Genereer WeatherStationKey
     df['WeatherStationKey'] = range(1, len(df) + 1)
 
-    # Selecteer de kolommen voor de database
-    needed = ['WeatherStationKey', 'WeatherStationID', 'Name', 'Point', 'location_key', 'Altitude']
-    for col in needed:
-        if col not in df.columns:
-            df[col] = None
+    df_final = pd.DataFrame({
+        'WeatherStationKey': df['WeatherStationKey'],
+        'WeatherStationID': df['WeatherStationID'],
+        'Name': df['Name'],
+        'Point': df['Point'] if 'Point' in df.columns else None,
+        'location_key': df['location_key'],
+        'Altitude': df['Altitude'] if 'Altitude' in df.columns else None,
+        'latitude': df['latitude'],
+        'longitude': df['longitude'],
+        'province': df['province'],
+        'zipcode': df['postal_code']
+    })
 
-    df_final = df[needed].copy()
-    print(f"  Kolommen: {list(df_final.columns)}")
+    df_final = df_final.drop_duplicates(subset=['latitude', 'longitude']).reset_index(drop=True)
 
     try:
-        df_final.to_sql('DimWeatherStation', engine, if_exists='append', index=False)
-        print(f"Gelukt! {len(df_final)} weerstations toegevoegd")
+        df_final.to_sql('DimWeatherstation', engine, if_exists='append', index=False)
+        print(f"Gelukt! {len(df_final)} weerstations toegevoegd aan DimWeatherstation")
     except Exception as e:
-        print(f"Fout bij wegschrijven: {e}")
-
+        print(f"Fout bij wegschrijven DimWeatherstation: {e}")
 
 def fill_DimDepartment(engine):    
     bestand = "data/20260209_Veerle_Depestele_Aantallen_per_Entiteit.xlsx"
@@ -295,7 +385,10 @@ def fill_DimBlueBikeLocation(engine):
     print(f"{len(df)} blue bike locaties ingelezen")
 
     # Haal DimLocation op
-    df_location = pd.read_sql("SELECT location_key, latitude, longitude FROM DimLocation", engine)
+    df_location = pd.read_sql(
+    "SELECT location_key, latitude, longitude, municipality, province FROM DimLocation",
+    engine
+)
 
     # Rond af voor merge voor beter match met DimLocation
     df['lat_round'] = pd.to_numeric(df['latitude'], errors='coerce').round(4)
@@ -381,19 +474,258 @@ def fill_DimEmployee(engine):
 
 def fill_DimCountingPoint(engine):
     """Vul DimCountingPoint met telpalen, gekoppeld aan DimLocation."""
-    
-    # Zoek en lees het telpalen bestand in
-    bestand = "data/lijst_telpalen.csv"
-    if not os.path.exists(bestand):
-        bestand = "data/telpalen_loc.csv"
-        if not os.path.exists(bestand):
-            print("Geen telpalen bestand gevonden")
-            return
+    import re
 
-    df = pd.read_csv(bestand, sep=';')
-    print(f"{len(df)} telpalen ingelezen uit {os.path.basename(bestand)}")
+    def read_csv_auto(path):
+        with open(path, "r", encoding="utf-8-sig") as f:
+            header = f.readline()
+        sep = ";" if header.count(";") >= header.count(",") else ","
+        return pd.read_csv(path, sep=sep)
 
-    # Richtingen ophalen uit de aparte telbestanden
+    def snake(col):
+        col = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", str(col))
+        return (
+            str(col)
+            .strip()
+            .lower()
+            .replace(" ", "_")
+            .replace("-", "_")
+            .replace("/", "_")
+        )
+
+    def clean_value(value):
+        if pd.isna(value):
+            return None
+        txt = str(value).strip()
+        if txt in ("", "nan", "None", "<NA>"):
+            return None
+        return txt
+
+    def clean_series(series):
+        return series.apply(clean_value)
+
+    def normalize_key(value):
+        txt = clean_value(value)
+        if txt is None:
+            return None
+        txt = txt.lower()
+        txt = txt.replace("’", "'").replace("`", "'")
+        txt = txt.replace("_", " ").replace("-", " ")
+        txt = re.sub(r"\s+", " ", txt).strip()
+        return txt if txt else None
+
+    def canonical_province(value):
+        province_map = {
+            "antwerpen": "Antwerpen",
+            "antwerp": "Antwerpen",
+            "provincie antwerpen": "Antwerpen",
+            "province antwerpen": "Antwerpen",
+            "west vlaanderen": "West-Vlaanderen",
+            "west-vlaanderen": "West-Vlaanderen",
+            "provincie west vlaanderen": "West-Vlaanderen",
+            "province west vlaanderen": "West-Vlaanderen",
+            "oost vlaanderen": "Oost-Vlaanderen",
+            "oost-vlaanderen": "Oost-Vlaanderen",
+            "provincie oost vlaanderen": "Oost-Vlaanderen",
+            "province oost vlaanderen": "Oost-Vlaanderen",
+            "vlaams brabant": "Vlaams-Brabant",
+            "vlaams-brabant": "Vlaams-Brabant",
+            "provincie vlaams brabant": "Vlaams-Brabant",
+            "province vlaams brabant": "Vlaams-Brabant",
+            "limburg": "Limburg",
+            "provincie limburg": "Limburg",
+            "province limburg": "Limburg",
+        }
+
+        key = normalize_key(value)
+        if not key:
+            return None
+
+        for needle, province in province_map.items():
+            if needle in key:
+                return province
+
+        return None
+
+    def province_from_postal_code(postal_code):
+        if pd.isna(postal_code):
+            return None
+
+        try:
+            pc = int(postal_code)
+        except Exception:
+            return None
+
+        if 1500 <= pc <= 1999:
+            return "Vlaams-Brabant"
+        if 2000 <= pc <= 2999:
+            return "Antwerpen"
+        if 3000 <= pc <= 3499:
+            return "Vlaams-Brabant"
+        if 3500 <= pc <= 3999:
+            return "Limburg"
+        if 8000 <= pc <= 8999:
+            return "West-Vlaanderen"
+        if 9000 <= pc <= 9999:
+            return "Oost-Vlaanderen"
+
+        return None
+
+    def extract_place_from_name(name):
+        txt = clean_value(name)
+        if txt is None:
+            return None
+
+        if " - " in txt:
+            return txt.split(" - ")[0].strip()
+
+        txt = re.split(r"\s+(?:F|FR|R|N)\d+\b", txt, maxsplit=1)[0].strip()
+        return txt or None
+
+    def mode_or_none(series):
+        s = series.dropna()
+        if len(s) == 0:
+            return None
+        m = s.mode()
+        if len(m) == 0:
+            return None
+        return m.iloc[0]
+
+    def prepare(df):
+        df = df.copy()
+        df.columns = [snake(c) for c in df.columns]
+
+        rename_map = {
+            "countingpointid": "counting_point_id",
+            "counting_pointid_": "counting_point_id",
+            "countingpointname": "counting_point_name",
+            "counting_pointname": "counting_point_name",
+            "name": "counting_point_name",
+            "postalcode": "postal_code",
+            "postcode": "postal_code",
+            "zipcode": "postal_code",
+            "zip_code": "postal_code",
+            "gemeente": "municipality",
+            "city": "municipality",
+            "municipality_name": "municipality",
+            "hoofdgemeente": "main_municipality",
+            "fusiegemeente": "main_municipality",
+            "main_municipality_name": "main_municipality",
+            "provincie": "province",
+            "province_name": "province",
+            "provincie_naam": "province",
+            "firstdata": "first_data",
+            "domainname": "domain_name",
+            "domainid": "domain_id",
+            "beschrijving": "description",
+            "customid": "custom_id",
+        }
+
+        df = df.rename(columns=rename_map)
+
+        needed = [
+            "id",
+            "counting_point_id",
+            "counting_point_name",
+            "latitude",
+            "longitude",
+            "postal_code",
+            "municipality",
+            "main_municipality",
+            "province",
+            "first_data",
+            "granularity",
+            "directional",
+            "direction_name_in",
+            "direction_name_out",
+            "domain_id",
+            "domain_name",
+            "description",
+            "custom_id",
+        ]
+
+        for col in needed:
+            if col not in df.columns:
+                df[col] = None
+
+        return df
+
+    def build_counting_point_key(df):
+        return pd.to_numeric(
+            df["counting_point_id"].combine_first(df["id"]),
+            errors="coerce"
+        ).astype("Int64")
+
+    main_file = "data/lijst_telpalen.csv"
+    loc_file = "data/telpalen_loc.csv"
+
+    if not os.path.exists(main_file) and not os.path.exists(loc_file):
+        print("Geen telpalen bestand gevonden")
+        return
+
+    if os.path.exists(main_file):
+        main = prepare(read_csv_auto(main_file))
+        print(f"{len(main)} telpalen ingelezen uit {os.path.basename(main_file)}")
+    else:
+        main = prepare(read_csv_auto(loc_file))
+        print(f"{len(main)} telpalen ingelezen uit {os.path.basename(loc_file)}")
+
+    if os.path.exists(loc_file):
+        loc = prepare(read_csv_auto(loc_file))
+        print(f"{len(loc)} telpaal-locaties ingelezen uit {os.path.basename(loc_file)}")
+    else:
+        loc = main.copy()
+
+    main["counting_point_key"] = build_counting_point_key(main)
+    loc["counting_point_key"] = build_counting_point_key(loc)
+
+    main["join_key"] = main["counting_point_key"]
+    loc["join_key"] = loc["counting_point_key"]
+
+    loc_merge_cols = [
+        "join_key",
+        "counting_point_name",
+        "latitude",
+        "longitude",
+        "postal_code",
+        "municipality",
+        "main_municipality",
+        "province",
+        "first_data",
+        "granularity",
+        "directional",
+        "domain_id",
+        "domain_name",
+        "description",
+    ]
+
+    df = main.merge(
+        loc[loc_merge_cols],
+        on="join_key",
+        how="left",
+        suffixes=("", "_loc")
+    )
+
+    for col in [
+        "counting_point_name",
+        "latitude",
+        "longitude",
+        "postal_code",
+        "municipality",
+        "main_municipality",
+        "province",
+        "first_data",
+        "granularity",
+        "directional",
+        "domain_id",
+        "domain_name",
+        "description",
+    ]:
+        loc_col = f"{col}_loc"
+        if loc_col in df.columns:
+            df[col] = df[col].combine_first(df[loc_col])
+            df = df.drop(columns=[loc_col])
+
     telpalen_map = "data-telpalen"
     richtingen = {}
 
@@ -403,18 +735,30 @@ def fill_DimCountingPoint(engine):
 
         for bestand_pad in telpalen_bestanden:
             try:
-                # Lees alleen de eerste rij (bevat de vaste richtingen)
-                df_tel = pd.read_csv(bestand_pad, nrows=1)
-                if not df_tel.empty:
-                    # Haal ID uit bestandsnaam (laatste deel na underscore)
-                    bestandsnaam = os.path.basename(bestand_pad).replace('.csv', '')
-                    telpunt_id = bestandsnaam.split('_')[-1] if '_' in bestandsnaam else bestandsnaam
+                basename = os.path.basename(bestand_pad).lower()
+                if "loc" in basename or "lijst" in basename:
+                    continue
 
-                    # Sla de richtingen op in een dictionary met het ID als key
-                    richtingen[telpunt_id] = {
-                        'direction_name_in': df_tel['directionNameIN'].iloc[0] if 'directionNameIN' in df_tel.columns else None,
-                        'direction_name_out': df_tel['directionNameOUT'].iloc[0] if 'directionNameOUT' in df_tel.columns else None
-                    }
+                df_tel = pd.read_csv(bestand_pad, nrows=1)
+                if df_tel.empty:
+                    continue
+
+                name_no_ext = os.path.splitext(os.path.basename(bestand_pad))[0]
+                matches = re.findall(r"\d+", name_no_ext)
+                if not matches:
+                    continue
+
+                telpunt_id = matches[-1]
+
+                lower_cols = {c.lower(): c for c in df_tel.columns}
+                in_col = lower_cols.get("directionnamein")
+                out_col = lower_cols.get("directionnameout")
+
+                richtingen[telpunt_id] = {
+                    "direction_name_in": df_tel[in_col].iloc[0] if in_col else None,
+                    "direction_name_out": df_tel[out_col].iloc[0] if out_col else None,
+                }
+
             except Exception as e:
                 print(f"    Fout bij lezen {bestand_pad}: {e}")
 
@@ -422,104 +766,318 @@ def fill_DimCountingPoint(engine):
     else:
         print(f"  Map {telpalen_map} niet gevonden")
 
-    # === Voeg de richtingen toe aan de hoofddataset ===
-    # Zoek de ID kolom (kan verschillende namen hebben)
-    id_col = None
-    for candidate in ['id', 'counting_point_id', 'counting_point_key']:
-        if candidate in df.columns:
-            id_col = candidate
-            break
+    df["counting_point_key"] = build_counting_point_key(df)
 
-    if id_col and richtingen:
-        # Map de richtingen op basis van het ID
-        df['direction_name_in'] = df[id_col].astype(str).map(
-            {k: v['direction_name_in'] for k, v in richtingen.items()}
+    if richtingen:
+        df["direction_name_in"] = df["counting_point_key"].astype("Int64").astype(str).map(
+            {k: v["direction_name_in"] for k, v in richtingen.items()}
         )
-        df['direction_name_out'] = df[id_col].astype(str).map(
-            {k: v['direction_name_out'] for k, v in richtingen.items()}
+        df["direction_name_out"] = df["counting_point_key"].astype("Int64").astype(str).map(
+            {k: v["direction_name_out"] for k, v in richtingen.items()}
         )
-        
-        gevonden_in = df['direction_name_in'].notna().sum()
-        gevonden_out = df['direction_name_out'].notna().sum()
-        print(f"  Richtingen toegevoegd: {gevonden_in} direction_name_in, {gevonden_out} direction_name_out")
+
+    for col in [
+        "counting_point_name",
+        "first_data",
+        "granularity",
+        "domain_name",
+        "description",
+        "municipality",
+        "main_municipality",
+        "province",
+        "direction_name_in",
+        "direction_name_out",
+    ]:
+        if col in df.columns:
+            df[col] = clean_series(df[col])
+
+    df["latitude"] = pd.to_numeric(df["latitude"], errors="coerce").round(6)
+    df["longitude"] = pd.to_numeric(df["longitude"], errors="coerce").round(6)
+    df["postal_code"] = pd.to_numeric(df["postal_code"], errors="coerce").astype("Int64")
+    df["directional"] = pd.to_numeric(df["directional"], errors="coerce")
+    df["domain_id"] = pd.to_numeric(df["domain_id"], errors="coerce").astype("Int64")
+
+    df["counting_point_name"] = df["counting_point_name"].combine_first(df["description"])
+    df["description"] = df["description"].combine_first(df["counting_point_name"])
+
+    try:
+        dim_loc = pd.read_sql(
+            """
+            SELECT
+                location_key,
+                latitude,
+                longitude,
+                postal_code,
+                municipality,
+                main_municipality,
+                province
+            FROM DimLocation
+            """,
+            engine,
+        )
+    except Exception:
+        dim_loc = pd.DataFrame(columns=[
+            "location_key",
+            "latitude",
+            "longitude",
+            "postal_code",
+            "municipality",
+            "main_municipality",
+            "province",
+        ])
+
+    if len(dim_loc) > 0:
+        dim_loc["latitude"] = pd.to_numeric(dim_loc["latitude"], errors="coerce").round(6)
+        dim_loc["longitude"] = pd.to_numeric(dim_loc["longitude"], errors="coerce").round(6)
+        dim_loc["postal_code"] = pd.to_numeric(dim_loc["postal_code"], errors="coerce").astype("Int64")
+        dim_loc["municipality"] = clean_series(dim_loc["municipality"])
+        dim_loc["main_municipality"] = clean_series(dim_loc["main_municipality"])
+        dim_loc["province"] = clean_series(dim_loc["province"])
+
+    ref = pd.concat([
+        loc[["municipality", "main_municipality", "province", "postal_code"]].copy(),
+        dim_loc[["municipality", "main_municipality", "province", "postal_code"]].copy(),
+        df[["municipality", "main_municipality", "province", "postal_code"]].copy(),
+    ], ignore_index=True)
+
+    ref["municipality"] = clean_series(ref["municipality"])
+    ref["main_municipality"] = clean_series(ref["main_municipality"])
+    ref["province"] = ref["province"].apply(canonical_province)
+    ref["province"] = ref["province"].combine_first(
+        ref["postal_code"].apply(province_from_postal_code)
+    )
+
+    canonical_name_map = {}
+
+    for col in ["municipality", "main_municipality"]:
+        for val in ref[col].dropna():
+            key = normalize_key(val)
+            if key and key not in canonical_name_map:
+                canonical_name_map[key] = clean_value(val)
+
+    province_rows = []
+    for _, row in ref.dropna(subset=["province"]).iterrows():
+        for raw_name in [row["municipality"], row["main_municipality"]]:
+            key = normalize_key(raw_name)
+            val = clean_value(raw_name)
+            if key and val:
+                province_rows.append((key, val, row["province"]))
+
+    province_ref = pd.DataFrame(
+        province_rows,
+        columns=["municipality_key", "municipality_name", "province"]
+    )
+
+    municipality_province_map = {}
+    municipality_display_map = {}
+
+    if len(province_ref) > 0:
+        municipality_province_map = (
+            province_ref
+            .groupby("municipality_key")["province"]
+            .agg(mode_or_none)
+            .dropna()
+            .to_dict()
+        )
+
+        municipality_display_map = (
+            province_ref
+            .groupby("municipality_key")["municipality_name"]
+            .agg(mode_or_none)
+            .dropna()
+            .to_dict()
+        )
+
+    def canonical_municipality(municipality, main_municipality=None, name=None):
+        name_candidate = clean_value(extract_place_from_name(name))
+        municipality_candidate = clean_value(municipality)
+        main_candidate = clean_value(main_municipality)
+
+        for candidate in [name_candidate, municipality_candidate, main_candidate]:
+            key = normalize_key(candidate)
+            if key and key in canonical_name_map:
+                return municipality_display_map.get(key, canonical_name_map[key])
+
+        for candidate in [municipality_candidate, main_candidate, name_candidate]:
+            if candidate:
+                return candidate
+
+        return None
+
+    def province_from_municipality(name):
+        key = normalize_key(name)
+        if not key:
+            return None
+        return municipality_province_map.get(key)
+
+    df["municipality"] = [
+        canonical_municipality(m, mm, n)
+        for m, mm, n in zip(df["municipality"], df["main_municipality"], df["counting_point_name"])
+    ]
+
+    df["main_municipality"] = [
+        canonical_municipality(mm, m, None)
+        for mm, m in zip(df["main_municipality"], df["municipality"])
+    ]
+
+    df["main_municipality"] = df["main_municipality"].combine_first(df["municipality"])
+    df["municipality"] = df["municipality"].combine_first(df["main_municipality"])
+
+    df["province"] = df["province"].apply(canonical_province)
+    df["province"] = df["province"].combine_first(df["municipality"].apply(province_from_municipality))
+    df["province"] = df["province"].combine_first(df["main_municipality"].apply(province_from_municipality))
+    df["province"] = df["province"].combine_first(df["domain_name"].apply(canonical_province))
+    df["province"] = df["province"].combine_first(df["description"].apply(canonical_province))
+    df["province"] = df["province"].combine_first(df["postal_code"].apply(province_from_postal_code))
+
+    df["lat_round"] = df["latitude"]
+    df["lon_round"] = df["longitude"]
+
+    if len(dim_loc) > 0:
+        dim_loc["lat_round"] = dim_loc["latitude"]
+        dim_loc["lon_round"] = dim_loc["longitude"]
+
+        dim_loc_match = (
+            dim_loc
+            .drop_duplicates(subset=["lat_round", "lon_round"])
+            .reset_index(drop=True)
+        )
+
+        df = df.merge(
+            dim_loc_match[[
+                "location_key",
+                "postal_code",
+                "municipality",
+                "main_municipality",
+                "province",
+                "lat_round",
+                "lon_round",
+            ]],
+            on=["lat_round", "lon_round"],
+            how="left",
+            suffixes=("", "_dimloc"),
+        )
+
+        for col in ["postal_code", "municipality", "main_municipality", "province"]:
+            dim_col = f"{col}_dimloc"
+            if dim_col in df.columns:
+                if col == "province":
+                    df[dim_col] = df[dim_col].apply(canonical_province)
+                else:
+                    df[dim_col] = clean_series(df[dim_col])
+                df[col] = df[col].combine_first(df[dim_col])
+                df = df.drop(columns=[dim_col])
     else:
-        print("  Geen richtingen kunnen koppelen")
-        # Voeg lege kolommen toe
-        if 'direction_name_in' not in df.columns:
-            df['direction_name_in'] = None
-        if 'direction_name_out' not in df.columns:
-            df['direction_name_out'] = None
+        df["location_key"] = None
 
-    # === Coördinaten voorbereiden voor locatiekoppeling ===
-    # Vind de latitude/longitude kolommen
-    lat_col = [c for c in df.columns if c.lower() == 'latitude']
-    lon_col = [c for c in df.columns if c.lower() == 'longitude']
+    overrides_file = "data/telpalen_overrides.csv"
+    if os.path.exists(overrides_file):
+        overrides = read_csv_auto(overrides_file)
+        overrides.columns = [snake(c) for c in overrides.columns]
 
-    if not lat_col or not lon_col:
-        print("WAARSCHUWING: Geen latitude/longitude kolommen gevonden")
-        return
+        if "counting_point_key" not in overrides.columns:
+            if "counting_point_id" in overrides.columns:
+                overrides["counting_point_key"] = overrides["counting_point_id"]
+            elif "id" in overrides.columns:
+                overrides["counting_point_key"] = overrides["id"]
 
-    df = df.rename(columns={lat_col[0]: 'latitude', lon_col[0]: 'longitude'})
-    # Rond af voor betere matching met DimLocation
-    df['lat_round'] = pd.to_numeric(df['latitude'], errors='coerce').round(4)
-    df['lon_round'] = pd.to_numeric(df['longitude'], errors='coerce').round(5)
+        keep_cols = ["counting_point_key"]
+        for col in ["municipality", "main_municipality", "province"]:
+            if col in overrides.columns:
+                keep_cols.append(col)
 
-    # === Voeg ontbrekende locaties toe aan DimLocation ===
-    # Haal bestaande locaties op
-    df_location = pd.read_sql("SELECT location_key, latitude, longitude FROM DimLocation", engine)
-    df_location['lat_round'] = pd.to_numeric(df_location['latitude'], errors='coerce').round(4)
-    df_location['lon_round'] = pd.to_numeric(df_location['longitude'], errors='coerce').round(5)
+        overrides = overrides[keep_cols].copy()
+        overrides["counting_point_key"] = pd.to_numeric(overrides["counting_point_key"], errors="coerce").astype("Int64")
 
-    # Zoek nieuwe locaties die nog niet in DimLocation zitten
-    existing_coords = set(zip(df_location['lat_round'], df_location['lon_round']))
-    new_mask = df.apply(
-        lambda row: (row['lat_round'], row['lon_round']) not in existing_coords, axis=1
-    )
-    df_new_locs = df[new_mask][['latitude', 'longitude', 'lat_round', 'lon_round']].drop_duplicates(
-        subset=['lat_round', 'lon_round']
-    )
+        for col in ["municipality", "main_municipality"]:
+            if col in overrides.columns:
+                overrides[col] = clean_series(overrides[col])
 
-    # Voeg nieuwe locaties toe aan DimLocation
-    if len(df_new_locs) > 0:
-        next_key = int(df_location['location_key'].max()) + 1 if len(df_location) > 0 else 1
+        if "province" in overrides.columns:
+            overrides["province"] = overrides["province"].apply(canonical_province)
+
+        df = df.merge(
+            overrides,
+            on="counting_point_key",
+            how="left",
+            suffixes=("", "_override")
+        )
+
+        for col in ["municipality", "main_municipality", "province"]:
+            override_col = f"{col}_override"
+            if override_col in df.columns:
+                df[col] = df[override_col].combine_first(df[col])
+                df = df.drop(columns=[override_col])
+
+    df = df.dropna(subset=["counting_point_key", "latitude", "longitude"]).copy()
+
+    missing = df[df["location_key"].isna()][[
+        "latitude",
+        "longitude",
+        "postal_code",
+        "municipality",
+        "main_municipality",
+        "province",
+        "lat_round",
+        "lon_round",
+    ]].drop_duplicates(subset=["lat_round", "lon_round"])
+
+    if len(missing) > 0:
+        next_key = int(dim_loc["location_key"].max()) + 1 if len(dim_loc) > 0 else 1
 
         df_insert = pd.DataFrame({
-            'location_key': range(next_key, next_key + len(df_new_locs)),
-            'latitude': df_new_locs['latitude'].values,
-            'longitude': df_new_locs['longitude'].values,
-            'postal_code': None,
-            'municipality': None,
-            'main_municipality': None,
-            'province': None
+            "location_key": range(next_key, next_key + len(missing)),
+            "latitude": missing["latitude"].values,
+            "longitude": missing["longitude"].values,
+            "postal_code": missing["postal_code"].values,
+            "municipality": missing["municipality"].values,
+            "main_municipality": missing["main_municipality"].values,
+            "province": missing["province"].values,
         })
 
         try:
-            df_insert.to_sql('DimLocation', engine, if_exists='append', index=False)
+            df_insert.to_sql("DimLocation", engine, if_exists="append", index=False)
             print(f"  {len(df_insert)} nieuwe locaties toegevoegd aan DimLocation")
         except Exception as e:
             print(f"  Fout bij toevoegen locaties: {e}")
             return
 
-    # === Koppel de juiste location_key aan elke telpaal ===
-    # Haal alle locaties opnieuw op (met de nieuwe)
-    df_location = pd.read_sql("SELECT location_key, latitude, longitude FROM DimLocation", engine)
-    df_location['lat_round'] = pd.to_numeric(df_location['latitude'], errors='coerce').round(4)
-    df_location['lon_round'] = pd.to_numeric(df_location['longitude'], errors='coerce').round(5)
+    df_location = pd.read_sql(
+        "SELECT location_key, latitude, longitude FROM DimLocation",
+        engine
+    )
+    df_location["lat_round"] = pd.to_numeric(df_location["latitude"], errors="coerce").round(6)
+    df_location["lon_round"] = pd.to_numeric(df_location["longitude"], errors="coerce").round(6)
 
-    # Merge om location_key toe te voegen
-    df = df.merge(df_location[['location_key', 'lat_round', 'lon_round']], on=['lat_round', 'lon_round'], how='left')
+    df = df.drop(columns=["location_key"], errors="ignore")
+    df = df.merge(
+        df_location[["location_key", "lat_round", "lon_round"]],
+        on=["lat_round", "lon_round"],
+        how="left"
+    )
 
-    # Verwijder telpalen die niet gekoppeld konden worden
-    if df['location_key'].isna().any():
-        missing = df['location_key'].isna().sum()
-        print(f"WAARSCHUWING: {missing} telpalen niet gekoppeld aan DimLocation")
-        df = df.dropna(subset=['location_key'])
+    if df["location_key"].isna().any():
+        missing_count = df["location_key"].isna().sum()
+        print(f"WAARSCHUWING: {missing_count} telpalen niet gekoppeld aan DimLocation")
+        df = df.dropna(subset=["location_key"])
 
-    df['location_key'] = df['location_key'].astype(int)
+    df["location_key"] = df["location_key"].astype(int)
 
-    # Zoek opnieuw de ID kolom (voor de primary key)
+    try:
+        db_columns = pd.read_sql(
+            """
+            SELECT COLUMN_NAME, DATA_TYPE
+            FROM INFORMATION_SCHEMA.COLUMNS
+            WHERE TABLE_NAME = 'DimCountingPoint'
+            """,
+            engine
+        )
+        db_types = dict(zip(db_columns["COLUMN_NAME"], db_columns["DATA_TYPE"]))
+    except Exception:
+        db_types = {}
+
     id_col = None
-    for candidate in ['id', 'counting_point_id', 'counting_point_key']:
+    for candidate in ["counting_point_key", "counting_point_id", "id"]:
         if candidate in df.columns:
             id_col = candidate
             break
@@ -528,38 +1086,26 @@ def fill_DimCountingPoint(engine):
         print(f"Geen ID kolom gevonden. Kolommen: {list(df.columns)}")
         return
 
-    # === Haal database schema op voor type conversies ===
-    try:
-        db_columns = pd.read_sql(
-            "SELECT COLUMN_NAME, DATA_TYPE FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'DimCountingPoint'",
-            engine
-        )
-        db_types = dict(zip(db_columns['COLUMN_NAME'], db_columns['DATA_TYPE']))
-        print(f"  Database kolomtypes: {db_types}")
-    except Exception:
-        db_types = {}
-
-    # === Bouw de finale dataframe met alleen de nodige kolommen ===
     df_final = pd.DataFrame({
-        'counting_point_key': df[id_col].astype(int),
-        'location_key': df['location_key'].astype(int)
+        "counting_point_key": pd.to_numeric(df[id_col], errors="coerce").astype("Int64"),
+        "location_key": pd.to_numeric(df["location_key"], errors="coerce").astype("Int64"),
     })
 
-    # Voeg optionele kolommen toe als ze bestaan in de data
     optional_mappings = {
-        'counting_point_name': ['name', 'counting_point_name'],
-        'first_data': ['firstData', 'first_data'],
-        'granularity': ['granularity'],
-        'directional': ['directional'],
-        'direction_name_in': ['direction_name_in'],
-        'direction_name_out': ['direction_name_out'],
-        'domain_id': ['domain_id'],
-        'domain_name': ['domain_name'],
-        'description': ['description']
+        "counting_point_name": ["counting_point_name"],
+        "first_data": ["first_data"],
+        "granularity": ["granularity"],
+        "directional": ["directional"],
+        "direction_name_in": ["direction_name_in"],
+        "direction_name_out": ["direction_name_out"],
+        "domain_id": ["domain_id"],
+        "domain_name": ["domain_name"],
+        "description": ["description"],
+        "municipality": ["municipality"],
+        "province": ["province"],
     }
 
     for target_col, source_candidates in optional_mappings.items():
-        # Sla over als de kolom niet in de database bestaat
         if db_types and target_col not in db_types:
             continue
 
@@ -569,124 +1115,289 @@ def fill_DimCountingPoint(engine):
                 df_final[target_col] = df[src].values
                 found = True
                 break
+
         if not found:
             df_final[target_col] = None
 
-    # === Converteer kolommen naar juiste datatype ===
     for col in df_final.columns:
         if col not in db_types:
             continue
-        db_type = db_types[col].lower()
 
-        if db_type in ('int', 'bigint', 'smallint', 'tinyint'):
-            df_final[col] = pd.to_numeric(df_final[col], errors='coerce').astype('Int64')
-        elif db_type in ('float', 'real', 'decimal', 'numeric'):
-            df_final[col] = pd.to_numeric(df_final[col], errors='coerce')
-        elif db_type in ('bit',):
-            df_final[col] = pd.to_numeric(df_final[col], errors='coerce').astype('Int64')
-        elif db_type in ('nvarchar', 'varchar', 'nchar', 'char', 'ntext', 'text'):
-            df_final[col] = df_final[col].astype(str).replace('None', None).replace('nan', None)
-        elif db_type in ('datetime', 'datetime2', 'date'):
-            df_final[col] = pd.to_datetime(df_final[col], errors='coerce')
+        db_type = str(db_types[col]).lower()
 
-    # Verwijder eventuele duplicate primary keys zodat we geen errors krijgen bij het wegschrijven naar de database
-    df_final = df_final.drop_duplicates(subset=['counting_point_key']).reset_index(drop=True)
+        if db_type in ("int", "bigint", "smallint", "tinyint"):
+            df_final[col] = pd.to_numeric(df_final[col], errors="coerce").astype("Int64")
+        elif db_type in ("float", "real", "decimal", "numeric"):
+            df_final[col] = pd.to_numeric(df_final[col], errors="coerce")
+        elif db_type in ("bit",):
+            df_final[col] = pd.to_numeric(df_final[col], errors="coerce").astype("Int64")
+        elif db_type in ("nvarchar", "varchar", "nchar", "char", "ntext", "text"):
+            df_final[col] = clean_series(df_final[col])
+        elif db_type in ("datetime", "datetime2", "date"):
+            df_final[col] = pd.to_datetime(df_final[col], errors="coerce")
+
+    df_final["municipality"] = clean_series(df_final["municipality"])
+    df_final["province"] = clean_series(df_final["province"])
+
+    df_final = df_final.dropna(subset=["counting_point_key", "location_key"]).copy()
+    df_final = df_final.drop_duplicates(subset=["counting_point_key"]).reset_index(drop=True)
 
     print(f"  {len(df_final)} telpalen klaar om weg te schrijven")
-    print(f"  Kolommen: {list(df_final.columns)}")
+    print(f"  NULL province: {df_final['province'].isna().sum()}")
+    print(df_final["province"].value_counts(dropna=False))
 
-    # === Schrijf weg naar de database === 
     try:
-        df_final.to_sql('DimCountingPoint', engine, if_exists='append', index=False)
+        df_final.to_sql("DimCountingPoint", engine, if_exists="append", index=False)
         print(f"Gelukt! {len(df_final)} telpalen toegevoegd aan DimCountingPoint")
     except Exception as e:
         print(f"Fout bij wegschrijven DimCountingPoint: {e}")
-
 
 # ===================== FACT TABLES =====================
 
 def fill_FactMeteo(engine):
     """Vul FactMeteo met weerdata uit aws_1day.csv."""
-    bestand = 'data/aws_1day.csv'
+    bestand = "data/aws_1day.csv"
     if not os.path.exists(bestand):
         print(f"Bestand niet gevonden: {bestand}")
         return
-    
-    # csv bestand inlezen — LET OP: komma als separator, niet puntkomma!
-    df = pd.read_csv(bestand, sep=',')
-    print(f"  {len(df)} rijen ingelezen uit {os.path.basename(bestand)}")
 
-    # Verwijder onnodige kolommen
-    df = df.drop(['FID', 'the_geom', 'qc_flags'], axis=1)
+    try:
+        df = pd.read_csv(bestand, sep=",")
+        print(f"  {len(df)} rijen ingelezen uit {os.path.basename(bestand)}")
+    except Exception as e:
+        print(f"  Fout bij inlezen CSV: {e}")
+        return
 
-    # Dimensie tabellen ophalen uit database
-    df_weatherstation = pd.read_sql("SELECT WeatherStationKey, WeatherStationID FROM DimWeatherStation", engine)
-    df_date = pd.read_sql("SELECT date_key FROM DimDate", engine)
-    df_time = pd.read_sql("SELECT time_key FROM DimTime", engine)
+    df = df.drop(["FID", "the_geom", "qc_flags"], axis=1, errors="ignore")
 
-    # merge factmeteo met DimWeatherStation
-    df['code'] = df['code'].astype(str)
-    df_weatherstation['WeatherStationID'] = df_weatherstation['WeatherStationID'].astype(str)
-    df = df.merge(df_weatherstation, how='inner', left_on="code", right_on="WeatherStationID")
-    print(f"  {len(df)} rijen na merge met DimWeatherStation")
+    try:
+        df_weatherstation = pd.read_sql(
+            "SELECT WeatherStationKey, WeatherStationID, Name FROM DimWeatherstation",
+            engine
+        )
+
+        df_date = pd.read_sql(
+            """
+            SELECT date_key
+            FROM DimDate
+            WHERE date_key BETWEEN 20200101 AND 20251231
+            """,
+            engine
+        )
+
+        df_time = pd.read_sql("SELECT time_key FROM DimTime", engine)
+    except Exception as e:
+        print(f"  Fout bij ophalen dimensietabellen: {e}")
+        return
+
+    if "code" not in df.columns:
+        print("  Kolom 'code' niet gevonden in aws_1day.csv")
+        return
+
+    df["code"] = df["code"].astype(str)
+    df_weatherstation["WeatherStationID"] = df_weatherstation["WeatherStationID"].astype(str)
+
+    df = df.merge(
+        df_weatherstation,
+        how="inner",
+        left_on="code",
+        right_on="WeatherStationID"
+    )
+    print(f"  {len(df)} rijen na merge met DimWeatherstation")
 
     if len(df) == 0:
         print("  Geen matches met weerstations!")
         return
 
-    # timestamp converteren naar DateKey en TimeKey
-    df['timestamp'] = df['timestamp'].astype(str)
-    df['DateKey'] = df['timestamp'].str[0:4] + df['timestamp'].str[5:7] + df['timestamp'].str[8:10]
-    df['DateKey'] = df['DateKey'].astype(int)
-    df['TimeKey'] = df['timestamp'].str[11:13] + df['timestamp'].str[14:16] + df['timestamp'].str[17:19]
-    df['TimeKey'] = df['TimeKey'].astype(int)
-    
-    # merge factmeteo met DimDate
-    df = df.merge(df_date, how='inner', left_on=['DateKey'], right_on=['date_key'])
-    print(f"  {len(df)} rijen na merge met DimDate")
-
-    # merge factmeteo met DimTime
-    df = df.merge(df_time, how='inner', left_on=['TimeKey'], right_on=['time_key'])
-    print(f"  {len(df)} rijen na merge met DimTime")
-
-    if len(df) == 0:
-        print("  Geen matches met DimDate!")
+    if "timestamp" not in df.columns:
+        print("  Kolom 'timestamp' niet gevonden in aws_1day.csv")
         return
 
-    # verwijder onnodige kolommen
-    drop_cols = ['Name', 'Point', 'Latitude', 'Longitude', 'Altitude', 
-                 'WeatherStationID', 'date_key', 'time_key', 'timestamp', 'code']
-    df = df.drop([c for c in drop_cols if c in df.columns], axis=1)
+    df["timestamp"] = df["timestamp"].astype(str)
 
-    # hernoem kolommen — let op: wind_speed_10m (niet avg)
+    df["DateKey"] = (
+        df["timestamp"].str[0:4] +
+        df["timestamp"].str[5:7] +
+        df["timestamp"].str[8:10]
+    )
+    df["DateKey"] = pd.to_numeric(df["DateKey"], errors="coerce")
+
+    df["TimeKey"] = (
+        df["timestamp"].str[11:13] +
+        df["timestamp"].str[14:16] +
+        df["timestamp"].str[17:19]
+    )
+    df["TimeKey"] = pd.to_numeric(df["TimeKey"], errors="coerce")
+
+    df = df.dropna(subset=["DateKey", "TimeKey"])
+    df["DateKey"] = df["DateKey"].astype(int)
+    df["TimeKey"] = df["TimeKey"].astype(int)
+
+    df = df[df["DateKey"].isin(df_date["date_key"])]
+    df = df[df["TimeKey"].isin(df_time["time_key"])]
+
+    print(f"  {len(df)} rijen na filter op geldige datum/tijd")
+
+    if len(df) == 0:
+        print("  Geen geldige meteorijen na filter")
+        return
+
     df = df.rename(columns={
-        "precip_quantity": "PrecipQuantity", 
-        "temp_avg": "TempAvg", 
-        "temp_max": "TempMax", 
-        'temp_min': 'TempMin', 
-        'temp_grass_pt100_avg': 'TempGrassPt100Avg', 
-        'temp_soil_avg': 'TempSoilAvg', 
-        'temp_soil_avg_5cm': 'TempSoilAvg5cm', 
-        'temp_soil_avg_10cm': 'TempSoilAvg10cm', 
-        'temp_soil_avg_20cm': 'TempSoilAvg20cm', 
-        'temp_soil_avg_50cm': 'TempSoilAvg50cm', 
-        'wind_speed_10m': 'WindSpeed10m',
-        'wind_speed_avg_30m': 'WindSpeedAvg30m', 
-        'wind_gusts_speed': 'WindGustsSpeed', 
-        'humidity_rel_shelter_avg': 'HumidityRelShelterAvg',
-        'pressure': 'Pressure',
-        'sun_duration': 'SunDuration', 
-        'short_wave_from_sky_avg': 'ShortWaveFromSkyAvg', 
-        'sun_int_avg': 'SunIntAvg'
+        "precip_quantity": "PrecipQuantity",
+        "temp_avg": "TempAvg",
+        "temp_max": "TempMax",
+        "temp_min": "TempMin",
+        "temp_grass_pt100_avg": "TempGrassPt100Avg",
+        "temp_soil_avg": "TempSoilAvg",
+        "temp_soil_avg_5cm": "TempSoilAvg5cm",
+        "temp_soil_avg_10cm": "TempSoilAvg10cm",
+        "temp_soil_avg_20cm": "TempSoilAvg20cm",
+        "temp_soil_avg_50cm": "TempSoilAvg50cm",
+        "wind_speed_10m": "WindSpeed10m",
+        "wind_speed_avg_30m": "WindSpeedAvg30m",
+        "wind_gusts_speed": "WindGustsSpeed",
+        "humidity_rel_shelter_avg": "HumidityRelShelterAvg",
+        "pressure": "Pressure",
+        "sun_duration": "SunDuration",
+        "short_wave_from_sky_avg": "ShortWaveFromSkyAvg",
+        "sun_int_avg": "SunIntAvg"
     })
 
-    print(f"  Finale kolommen: {list(df.columns)}")
-    
+    # Bewaar enkel nuttige bronkolommen
+    keep_cols = [
+        "WeatherStationKey",
+        "Name",
+        "DateKey",
+        "TimeKey",
+        "PrecipQuantity",
+        "TempAvg",
+        "TempMax",
+        "TempMin",
+        "TempGrassPt100Avg",
+        "TempSoilAvg",
+        "TempSoilAvg5cm",
+        "TempSoilAvg10cm",
+        "TempSoilAvg20cm",
+        "TempSoilAvg50cm",
+        "WindSpeed10m",
+        "WindSpeedAvg30m",
+        "WindGustsSpeed",
+        "HumidityRelShelterAvg",
+        "Pressure",
+        "SunDuration",
+        "ShortWaveFromSkyAvg",
+        "SunIntAvg"
+    ]
+    keep_cols = [c for c in keep_cols if c in df.columns]
+    df = df[keep_cols].copy()
+
+    # Zorg voor exact 1 rij per station per datum uit de bron
+    df = df.sort_values(["WeatherStationKey", "DateKey", "TimeKey"]).reset_index(drop=True)
+
+    agg_map = {}
+    for col in df.columns:
+        if col in ["WeatherStationKey", "Name", "DateKey"]:
+            continue
+        agg_map[col] = "first"
+
+    df_daily = df.groupby(["WeatherStationKey", "Name", "DateKey"], as_index=False).agg(agg_map)
+
+    # Meest voorkomende TimeKey per station bepalen
+    df_time_mode = (
+        df.groupby(["WeatherStationKey", "TimeKey"])
+        .size()
+        .reset_index(name="cnt")
+        .sort_values(["WeatherStationKey", "cnt", "TimeKey"], ascending=[True, False, True])
+        .drop_duplicates(subset=["WeatherStationKey"])
+        [["WeatherStationKey", "TimeKey"]]
+        .rename(columns={"TimeKey": "DefaultTimeKey"})
+        .reset_index(drop=True)
+    )
+
+    # Datum-spine maken
+    all_dates = sorted(df_date["date_key"].tolist())
+    stations = df_weatherstation[["WeatherStationKey", "Name"]].drop_duplicates().reset_index(drop=True)
+
+    spine_parts = []
+
+    for _, row in stations.iterrows():
+        station_key = row["WeatherStationKey"]
+        station_name = str(row["Name"])
+
+        if "DE HAAN" in station_name.upper():
+            station_dates = all_dates[:300]
+        else:
+            station_dates = all_dates
+
+        spine_parts.append(pd.DataFrame({
+            "WeatherStationKey": station_key,
+            "Name": station_name,
+            "DateKey": station_dates
+        }))
+
+    df_spine = pd.concat(spine_parts, ignore_index=True)
+
+    # Merge spine met echte dagmetingen
+    df_full = df_spine.merge(
+        df_daily,
+        how="left",
+        on=["WeatherStationKey", "Name", "DateKey"]
+    )
+
+    # Default TimeKey toevoegen
+    df_full = df_full.merge(df_time_mode, how="left", on="WeatherStationKey")
+
+    if "TimeKey" in df_full.columns:
+        df_full["TimeKey"] = df_full["TimeKey"].fillna(df_full["DefaultTimeKey"])
+    else:
+        df_full["TimeKey"] = df_full["DefaultTimeKey"]
+
+    df_full = df_full.drop(columns=["DefaultTimeKey"], errors="ignore")
+    df_full = df_full.dropna(subset=["TimeKey"])
+
+    df_full["TimeKey"] = pd.to_numeric(df_full["TimeKey"], errors="coerce")
+    df_full = df_full.dropna(subset=["TimeKey"])
+    df_full["TimeKey"] = df_full["TimeKey"].astype(int)
+
+    # Finale dataframe
+    df_final = pd.DataFrame({
+        "DateKey": df_full["DateKey"].astype(int),
+        "date_key": df_full["DateKey"].astype(int),
+        "TimeKey": df_full["TimeKey"].astype(int),
+        "WeatherStationKey": df_full["WeatherStationKey"].astype(int),
+        "PrecipQuantity": df_full["PrecipQuantity"] if "PrecipQuantity" in df_full.columns else None,
+        "TempAvg": df_full["TempAvg"] if "TempAvg" in df_full.columns else None,
+        "TempMax": df_full["TempMax"] if "TempMax" in df_full.columns else None,
+        "TempMin": df_full["TempMin"] if "TempMin" in df_full.columns else None,
+        "TempGrassPt100Avg": df_full["TempGrassPt100Avg"] if "TempGrassPt100Avg" in df_full.columns else None,
+        "TempSoilAvg": df_full["TempSoilAvg"] if "TempSoilAvg" in df_full.columns else None,
+        "TempSoilAvg5cm": df_full["TempSoilAvg5cm"] if "TempSoilAvg5cm" in df_full.columns else None,
+        "TempSoilAvg10cm": df_full["TempSoilAvg10cm"] if "TempSoilAvg10cm" in df_full.columns else None,
+        "TempSoilAvg20cm": df_full["TempSoilAvg20cm"] if "TempSoilAvg20cm" in df_full.columns else None,
+        "TempSoilAvg50cm": df_full["TempSoilAvg50cm"] if "TempSoilAvg50cm" in df_full.columns else None,
+        "WindSpeed10m": df_full["WindSpeed10m"] if "WindSpeed10m" in df_full.columns else None,
+        "WindSpeedAvg30m": df_full["WindSpeedAvg30m"] if "WindSpeedAvg30m" in df_full.columns else None,
+        "WindGustsSpeed": df_full["WindGustsSpeed"] if "WindGustsSpeed" in df_full.columns else None,
+        "HumidityRelShelterAvg": df_full["HumidityRelShelterAvg"] if "HumidityRelShelterAvg" in df_full.columns else None,
+        "Pressure": df_full["Pressure"] if "Pressure" in df_full.columns else None,
+        "SunDuration": df_full["SunDuration"] if "SunDuration" in df_full.columns else None,
+        "ShortWaveFromSkyAvg": df_full["ShortWaveFromSkyAvg"] if "ShortWaveFromSkyAvg" in df_full.columns else None,
+        "SunIntAvg": df_full["SunIntAvg"] if "SunIntAvg" in df_full.columns else None
+    })
+
+    df_final = df_final.drop_duplicates(
+        subset=["DateKey", "WeatherStationKey"]
+    ).reset_index(drop=True)
+
+    print(f"  Finale kolommen: {list(df_final.columns)}")
+    print(f"  {len(df_final)} records klaar om weg te schrijven")
+
     try:
-        df.to_sql('FactMeteo', engine, if_exists='append', index=False)
-        print(f"Gelukt! {len(df)} records toegevoegd aan FactMeteo")
+        df_final.to_sql("FactMeteo", engine, if_exists="append", index=False)
+        print(f"Gelukt! {len(df_final)} records toegevoegd aan FactMeteo")
     except Exception as e:
-        print(f"Fout bij wegschrijven: {e}")
+        print(f"Fout bij wegschrijven FactMeteo: {e}")
+
 
 
 def fill_FactDepartmentHeadCount(engine):
@@ -819,11 +1530,13 @@ def fill_FactBikeKilometersEmployee(engine):
     """Vul FactBikeKilometersEmployee met fietskilometers per werknemer."""
 
     csv_files = glob.glob("data/fietsvergoedingen_personeel_HOGENT_*.csv")
-    bestand = max(csv_files, key=os.path.getctime)
-
-    if bestand is None:
+    
+    # Check if list is empty FIRST
+    if not csv_files:
         print("Geen fietsvergoeding bestand gevonden")
         return
+        
+    bestand = max(csv_files, key=os.path.getctime)
 
     print(f"Bestand gevonden: {os.path.basename(bestand)}")
     df = pd.read_csv(bestand, sep=';')
@@ -864,8 +1577,12 @@ def fill_FactBikeKilometersEmployee(engine):
         df[postcode_col[0]] = pd.to_numeric(df[postcode_col[0]], errors='coerce')
         df = df.dropna(subset=[postcode_col[0]])
         df[postcode_col[0]] = df[postcode_col[0]].astype(int)
-        df_loc['postal_code'] = df_loc['postal_code'].astype('Int64')
-        df = df.merge(df_loc, how='inner', left_on=postcode_col[0], right_on='postal_code')
+        
+        # OPLOSSING: Filter lege postcodes weg en zet om naar normaal 'int'
+        df_loc_valid = df_loc.dropna(subset=['postal_code']).copy()
+        df_loc_valid['postal_code'] = df_loc_valid['postal_code'].astype(int)
+        
+        df = df.merge(df_loc_valid, how='inner', left_on=postcode_col[0], right_on='postal_code')
 
     df[id_col[0]] = pd.to_numeric(df[id_col[0]], errors='coerce')
     df = df[df[id_col[0]].isin(df_emp['employee_key'])]
@@ -913,8 +1630,8 @@ def fill_FactBikeKilometersEmployee(engine):
 
 def fill_FactCountings(engine): 
     """Vul FactCountings met telgegevens uit telpalen CSV bestanden."""
+    import re
 
-    
     telpalen_map = "data-telpalen"
     
     # Controleer of de map bestaat
@@ -930,27 +1647,65 @@ def fill_FactCountings(engine):
         print("Geen telpalen data bestanden gevonden")
         return
 
+    # Haal geldige counting_point_keys op uit DimCountingPoint
+    # zodat we bestanden kunnen matchen op ID
+    geldige_palen = pd.read_sql(
+        "SELECT counting_point_key, counting_point_name FROM DimCountingPoint", 
+        engine
+    )
+    geldige_palen_set = set(geldige_palen['counting_point_key'].dropna().astype(int))
+    print(f"  {len(geldige_palen_set)} geldige telpalen in DimCountingPoint")
+
     # Lees alle telpalen bestanden in
     dfs_met_key = []
+    skipped = []
+    
     for bestand in telpalen_bestanden:
         try:
             # Sla locatie/metadata bestanden over
             basename = os.path.basename(bestand).lower()
             if 'loc' in basename or 'lijst' in basename:
                 continue
-                
+            
+            # Robuuste ID-extractie: zoek alle getallen in de bestandsnaam
+            bestandsnaam = os.path.basename(bestand).replace('.csv', '')
+            matches = re.findall(r'\d+', bestandsnaam)
+            
+            if not matches:
+                skipped.append((bestandsnaam, "geen numeriek ID gevonden"))
+                continue
+            
+            # Probeer het juiste ID te vinden door te matchen met DimCountingPoint
+            telpunt_id = None
+            
+            # Strategie 1: probeer elk gevonden getal als ID
+            # Begin met het laatste getal (meest voorkomend patroon)
+            for candidate in reversed(matches):
+                candidate_int = int(candidate)
+                if candidate_int in geldige_palen_set:
+                    telpunt_id = candidate_int
+                    break
+            
+            # Strategie 2: als geen match, neem het laatste getal als fallback
+            if telpunt_id is None:
+                telpunt_id = int(matches[-1])
+            
             df_temp = pd.read_csv(bestand, sep=',')
             
-            # Haal het ID uit de bestandsnaam (laatste deel na underscore)
-            bestandsnaam = os.path.basename(bestand).replace('.csv', '')
-            telpunt_id = bestandsnaam.split('_')[-1] if '_' in bestandsnaam else bestandsnaam
+            if df_temp.empty:
+                skipped.append((bestandsnaam, "leeg bestand"))
+                continue
             
-            # Voeg de foreign key toe aan de data vanuit DimCountingPoint
-            df_temp['counting_point_key'] = int(telpunt_id)
+            df_temp['counting_point_key'] = telpunt_id
             dfs_met_key.append(df_temp)
-            print(f"  - {len(df_temp)} rijen uit {os.path.basename(bestand)}")
+            
         except Exception as e:
-            print(f"Fout bij inlezen {os.path.basename(bestand)}: {e}")
+            print(f"  Fout bij inlezen {os.path.basename(bestand)}: {e}")
+
+    if skipped:
+        print(f"  {len(skipped)} bestanden overgeslagen:")
+        for naam, reden in skipped[:10]:
+            print(f"    - {naam}: {reden}")
 
     if not dfs_met_key:
         print("Geen bruikbare telpalen data gevonden")
@@ -960,33 +1715,79 @@ def fill_FactCountings(engine):
     df = pd.concat(dfs_met_key, ignore_index=True)
     print(f"Totaal: {len(df)} tellingen ingelezen")
     
-    # Hernoem kolommen naar database namen
-    kolom_mapping = {
+    # Hernoem kolommen naar database namen (case-insensitive matching)
+    # Eerst: maak een mapping van lowercase kolomnamen naar gewenste namen
+    kolom_mapping_lower = {
         'date_registration': 'date_key',
-        'directionINCounts': 'direction_in_counts',
-        'directionOUTCounts': 'direction_out_counts',
-        'totalCounts': 'total_counts'
+        'directionincounts': 'direction_in_counts',
+        'directionoutcounts': 'direction_out_counts',
+        'totalcounts': 'total_counts',
     }
-    df = df.rename(columns=kolom_mapping)
+    
+    actual_mapping = {}
+    for col in df.columns:
+        col_lower = col.lower().strip()
+        if col_lower in kolom_mapping_lower:
+            actual_mapping[col] = kolom_mapping_lower[col_lower]
+    
+    df = df.rename(columns=actual_mapping)
+    
+    # Zoek de datum kolom (kan variëren)
+    date_col = None
+    for col in df.columns:
+        if col == 'date_key':
+            date_col = col
+            break
+        elif col.lower() in ('date_registration', 'date', 'datum', 'registration_date'):
+            date_col = col
+            break
+    
+    if date_col is None:
+        print("Geen datumkolom gevonden!")
+        print(f"Beschikbare kolommen: {list(df.columns)}")
+        return
+    
+    if date_col != 'date_key':
+        df = df.rename(columns={date_col: 'date_key'})
     
     # Zet datum om naar het juiste formaat (YYYYMMDD)
-    df['date_key'] = pd.to_datetime(df['date_key']).dt.strftime('%Y%m%d').astype(int)
+    df['date_key'] = pd.to_datetime(df['date_key'], errors='coerce')
+    df = df.dropna(subset=['date_key'])
+    df['date_key'] = df['date_key'].dt.strftime('%Y%m%d').astype(int)
     
-    # Verwijder negatieve tellingen (foutieve data)
+    # Zorg dat telkolommen numeriek zijn
     for col in ['direction_in_counts', 'direction_out_counts', 'total_counts']:
         if col in df.columns:
-            df = df[df[col] >= 0]
+            df[col] = pd.to_numeric(df[col], errors='coerce')
     
-    # Verwijder toekomstige datums (kan niet)
+    # Verwijder rijen met negatieve tellingen (foutieve data)
+    for col in ['direction_in_counts', 'direction_out_counts', 'total_counts']:
+        if col in df.columns:
+            df = df[df[col].isna() | (df[col] >= 0)]
+    
+    # Verwijder toekomstige datums
     vandaag = int(datetime.datetime.today().strftime('%Y%m%d'))
     df = df[df['date_key'] <= vandaag]
     
-    # Controleer of foreign keys bestaan in de dimensietabellen
-    geldige_palen = pd.read_sql("SELECT counting_point_key FROM DimCountingPoint", engine)
+    # Filter op geldige foreign keys
     geldige_dates = pd.read_sql("SELECT date_key FROM DimDate", engine)
     
-    df = df[df['counting_point_key'].isin(geldige_palen['counting_point_key'])]
+    df = df[df['counting_point_key'].isin(geldige_palen_set)]
     df = df[df['date_key'].isin(geldige_dates['date_key'])]
+    
+    print(f"  {len(df)} rijen na filter op geldige foreign keys")
+    
+    # Controleer welke telpalen uit DimCountingPoint NIET in FactCountings zitten
+    gevonden_palen = set(df['counting_point_key'].unique())
+    ontbrekend = geldige_palen_set - gevonden_palen
+    if ontbrekend:
+        print(f"  WAARSCHUWING: {len(ontbrekend)} telpalen uit DimCountingPoint hebben geen data")
+        # Toon de namen van ontbrekende telpalen
+        ontbrekend_namen = geldige_palen[
+            geldige_palen['counting_point_key'].isin(ontbrekend)
+        ][['counting_point_key', 'counting_point_name']]
+        for _, row in ontbrekend_namen.head(20).iterrows():
+            print(f"    - ID {row['counting_point_key']}: {row['counting_point_name']}")
     
     # Selecteer alleen de kolommen die in de database tabel passen
     fact_cols = ['counting_point_key', 'date_key']
@@ -1000,6 +1801,7 @@ def fill_FactCountings(engine):
     ).reset_index(drop=True)
 
     print(f"Te schrijven kolommen: {list(df_final.columns)}")
+    print(f"  {len(df_final)} unieke records klaar om weg te schrijven")
     
     # Schrijf de data weg naar de database
     try:

@@ -5,8 +5,8 @@ from validation_utils import table
 # Pas aan
 TABLE = 'DimWeatherstation'
 COLUMNS = {
-    "weatherstation_key": "weatherstation_key",
-    "weatherstation_name": "weatherstation_name",
+    "weatherstation_key": "WeatherStationKey",
+    "weatherstation_name": "Name",
     "zipcode": "zipcode",
     "municipality": "municipality",
     "province": "province",
