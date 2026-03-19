@@ -559,13 +559,13 @@ def fill_DimDepartment(engine):
     df_unique = df[['Entiteit']].drop_duplicates().reset_index(drop=True)
     df_unique = df_unique.rename(columns={'Entiteit': 'entity'})
 
-    # Voeg departement_key toe als auto-increment (startend vanaf 1)
-    df_unique['departement_key'] = range(1, len(df_unique) + 1)
+    # Voeg department_key toe als auto-increment (startend vanaf 1)
+    df_unique['department_key'] = range(1, len(df_unique) + 1)
     
     # Data in database steken
     try:
-        df_unique.to_sql('DimDepartement', engine, if_exists='append', index=False)
-        print(f"Gelukt! {len(df_unique)} departementen toegevoegd")
+        df_unique.to_sql('DimDepartment', engine, if_exists='append', index=False)
+        print(f"Gelukt! {len(df_unique)} departmenten toegevoegd")
     except Exception as e:
         print(f"Fout bij wegschrijven: {e}")
 
@@ -1724,8 +1724,8 @@ def fill_FactMeteo(engine):
         print(f"Fout bij wegschrijven FactMeteo: {e}")
 
 
-def fill_FactDepartmentHeadCount(engine):
-    """Vul FactDepartementHeadCount met headcount per departement per maand."""
+def fill_FactDepartmentHeadcount(engine):
+    """Vul FactDepartmentHeadcount met headcount per department per maand."""
     mogelijke_bestanden = glob.glob("data/*Aantallen_per_Entiteit*")
     if not mogelijke_bestanden:
         print("Geen headcount bestand gevonden")
@@ -1742,7 +1742,7 @@ def fill_FactDepartmentHeadCount(engine):
     print(f"{len(df)} rijen ingelezen, kolommen: {list(df.columns)}")
 
     # Dimensie tabellen ophalen
-    df_dep = pd.read_sql("SELECT departement_key, entity FROM DimDepartement", engine)
+    df_dep = pd.read_sql("SELECT department_key, entity FROM DimDepartment", engine)
     df_date = pd.read_sql("SELECT date_key, year, month FROM DimDate", engine)
 
     # Zoek de juiste kolommen in het bronbestand
@@ -1766,7 +1766,7 @@ def fill_FactDepartmentHeadCount(engine):
         print(f"Niet alle kolommen gevonden. Gevonden: jaar={jaar_col}, maand={maand_col}, entiteit={entiteit_col}, aantal={aantal_col}")
         return
 
-    # Merge met departementen
+    # Merge met departmenten
     df = df.merge(df_dep, how='inner', left_on=entiteit_col, right_on='entity')
 
     # We nemen de eerste dag van de maand als date_key
@@ -1776,18 +1776,18 @@ def fill_FactDepartmentHeadCount(engine):
 
     df_final = pd.DataFrame({
         'date_key': df['date_key'],
-        'departement_key': df['departement_key'],
+        'department_key': df['department_key'],
         'count': df[aantal_col]
     })
 
     # Dedupliceer
-    df_final = df_final.drop_duplicates(subset=['date_key', 'departement_key']).reset_index(drop=True)
+    df_final = df_final.drop_duplicates(subset=['date_key', 'department_key']).reset_index(drop=True)
 
     try:
-        df_final.to_sql('FactDepartementHeadCount', engine, if_exists='append', index=False)
-        print(f"Gelukt! {len(df_final)} records toegevoegd aan FactDepartementHeadCount")
+        df_final.to_sql('FactDepartmentHeadcount', engine, if_exists='append', index=False)
+        print(f"Gelukt! {len(df_final)} records toegevoegd aan FactDepartmentHeadcount")
     except Exception as e:
-        print(f"Fout bij wegschrijven FactDepartementHeadCount: {e}")
+        print(f"Fout bij wegschrijven FactDepartmentHeadcount: {e}")
 
 
 def fill_FactBlueBikeCounts(engine):
@@ -1867,7 +1867,7 @@ def fill_FactBikeKilometersEmployee(engine):
     print(f"{len(df)} rijen ingelezen, kolommen: {list(df.columns)}")
 
     # Dimensie tabellen ophalen
-    df_dep = pd.read_sql("SELECT departement_key, entity FROM DimDepartement", engine)
+    df_dep = pd.read_sql("SELECT department_key, entity FROM DimDepartment", engine)
     df_loc = pd.read_sql("SELECT location_key, postal_code FROM DimLocation", engine)
     df_emp = pd.read_sql("SELECT employee_key FROM DimEmployee", engine)
     df_date = pd.read_sql("SELECT date_key, month_year FROM DimDate", engine)
@@ -1923,10 +1923,10 @@ def fill_FactBikeKilometersEmployee(engine):
     result_cols = {
         'employee_key': df[id_col[0]],
         'transport_mode_key': df['transport_mode_key'],
-        'total_kilometers': pd.to_numeric(df[km_col[0]], errors='coerce')
+        'total_kilometers': pd.to_numeric(df[km_col[0]], errors='coerce').abs()
     }
-    if 'departement_key' in df.columns:
-        result_cols['departement_key'] = df['departement_key']
+    if 'department_key' in df.columns:
+        result_cols['department_key'] = df['department_key']
     if 'date_key' in df.columns:
         result_cols['date_key'] = df['date_key']
     if 'location_key' in df.columns:
@@ -1936,14 +1936,16 @@ def fill_FactBikeKilometersEmployee(engine):
     df_final = df_final.dropna()
 
     # Aggregeer duplicaten
-    group_cols = [c for c in ['employee_key', 'departement_key', 'date_key', 'location_key', 'transport_mode_key'] if c in df_final.columns]
+    group_cols = [c for c in ['employee_key', 'department_key', 'date_key', 'location_key', 'transport_mode_key'] if c in df_final.columns]
     if group_cols:
         df_final = df_final.groupby(group_cols, as_index=False)['total_kilometers'].sum()
 
     # Zorg voor juiste types
-    for col in ['employee_key', 'departement_key', 'date_key', 'location_key', 'transport_mode_key', 'total_kilometers']:
+    for col in ['employee_key', 'department_key', 'date_key', 'location_key', 'transport_mode_key', 'total_kilometers']:
         if col in df_final.columns:
             df_final[col] = df_final[col].astype(int)
+            if col == 'total_kilometers':
+                df_final[col] = df_final[col].astype(float)
 
     try:
         df_final.to_sql('FactBikeKilometersEmployee', engine, if_exists='append', index=False)
@@ -2160,7 +2162,7 @@ def run_pipeline():
     print("\n--- Stap 5: DimWeatherStation ---")
     fill_DimWeatherStation(engine)
 
-    print("\n--- Stap 6: DimDepartement ---")
+    print("\n--- Stap 6: DimDepartment ---")
     fill_DimDepartment(engine)
 
     print("\n--- Stap 7: DimBlueBikeLocation ---")
@@ -2181,8 +2183,8 @@ def run_pipeline():
     print("\n--- Stap 11: FactMeteo ---")
     fill_FactMeteo(engine)
 
-    print("\n--- Stap 12: FactDepartementHeadCount ---")
-    fill_FactDepartmentHeadCount(engine)
+    print("\n--- Stap 12: FactDepartmentHeadcount ---")
+    fill_FactDepartmentHeadcount(engine)
 
     print("\n--- Stap 13: FactBlueBikeCounts ---")
     fill_FactBlueBikeCounts(engine)

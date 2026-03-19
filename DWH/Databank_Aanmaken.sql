@@ -1,14 +1,14 @@
 -- Drop tables if they exist
 DROP TABLE IF EXISTS FactCountings;
-DROP TABLE IF EXISTS FactBikeKilometersEmployee;
+DROP TABLE IF EXISTS FactBikeKilometersEmployees;
 DROP TABLE IF EXISTS FactBlueBikeCounts;
-DROP TABLE IF EXISTS FactDepartementHeadCount;
+DROP TABLE IF EXISTS FactDepartmentHeadcount;
 DROP TABLE IF EXISTS FactMeteo;
 
 DROP TABLE IF EXISTS DimCountingPoint;
 DROP TABLE IF EXISTS DimEmployee;
 DROP TABLE IF EXISTS DimBlueBikeLocation;
-DROP TABLE IF EXISTS DimDepartement;
+DROP TABLE IF EXISTS DimDepartment;
 DROP TABLE IF EXISTS DimWeatherStation;
 DROP TABLE IF EXISTS DimTransportMode;
 DROP TABLE IF EXISTS DimLocation;
@@ -81,8 +81,8 @@ CREATE TABLE DimWeatherStation (
 );
 
 
-CREATE TABLE DimDepartement (
-    departement_key INT PRIMARY KEY,
+CREATE TABLE DimDepartment (
+    department_key INT PRIMARY KEY,
     entity VARCHAR(10)
 );
 
@@ -161,13 +161,13 @@ CREATE TABLE FactMeteo (
     FOREIGN KEY (WeatherStationKey) REFERENCES DimWeatherStation(WeatherStationKey)
 );
 
-CREATE TABLE FactDepartementHeadCount (
+CREATE TABLE FactDepartmentHeadcount (
     date_key INT NOT NULL,
-    departement_key INT NOT NULL,
+    department_key INT NOT NULL,
     count INT,
-    PRIMARY KEY (date_key, departement_key),
+    PRIMARY KEY (date_key, department_key),
     FOREIGN KEY (date_key) REFERENCES DimDate(date_key),
-    FOREIGN KEY (departement_key) REFERENCES DimDepartement(departement_key)
+    FOREIGN KEY (department_key) REFERENCES DimDepartment(department_key)
 );
 
 CREATE TABLE FactBlueBikeCounts (
@@ -183,22 +183,16 @@ CREATE TABLE FactBlueBikeCounts (
     FOREIGN KEY (blue_bikes_location_key) REFERENCES DimBlueBikeLocation(blue_bikes_location_key)
 );
 
-CREATE TABLE FactBikeKilometersEmployee (
+CREATE TABLE FactBikeKilometersEmployees (
     employee_key INT NOT NULL,
-    departement_key INT NOT NULL,
+    department_key INT NOT NULL,
     date_key INT NOT NULL,
     location_key INT NOT NULL,
     transport_mode_key INT NOT NULL,
-    total_kilometers INT,
-    PRIMARY KEY (
-        employee_key,
-        departement_key,
-        date_key,
-        location_key,
-        transport_mode_key
-    ),
+    total_kilometers FLOAT,
+    PRIMARY KEY (employee_key, date_key),
     FOREIGN KEY (employee_key) REFERENCES DimEmployee(employee_key),
-    FOREIGN KEY (departement_key) REFERENCES DimDepartement(departement_key),
+    FOREIGN KEY (department_key) REFERENCES DimDepartment(department_key),
     FOREIGN KEY (date_key) REFERENCES DimDate(date_key),
     FOREIGN KEY (location_key) REFERENCES DimLocation(location_key),
     FOREIGN KEY (transport_mode_key) REFERENCES DimTransportMode(transport_mode_key)

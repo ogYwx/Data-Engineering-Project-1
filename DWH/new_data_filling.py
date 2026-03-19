@@ -1227,7 +1227,7 @@ def update_DimEmployee(engine):
             )
 
 # nog aanpassen werkt nog niet krijg leeg tabel
-def update_FactDepartmentHeadCount(engine):
+def update_FactDepartmentHeadcount(engine):
     pass
 
 # nog aanpassen werkt nog niet krijg leeg tabel
@@ -1238,9 +1238,9 @@ def update_FactBikeKilometersEmployee(engine):
         with engine.begin() as conn:
 
             # --- Load dimension tables once ---
-            departements = {
-                row.entity: row.departement_key
-                for row in conn.execute(text("SELECT departement_key, entity FROM DimDepartement"))
+            departments = {
+                row.entity: row.department_key
+                for row in conn.execute(text("SELECT department_key, entity FROM DimDepartment"))
             }
 
             locations = {
@@ -1274,18 +1274,18 @@ def update_FactBikeKilometersEmployee(engine):
 
                     date_key = int(pd.to_datetime(date).strftime("%Y%m%d"))
 
-                    departement_key = departements.get(entity)
+                    department_key = departments.get(entity)
                     location_key = locations.get(str(municipality).upper())
 
-                    if departement_key is None:
-                        print(f"Geen departement gevonden voor enteit: '{entity}'")
+                    if department_key is None:
+                        print(f"Geen department gevonden voor enteit: '{entity}'")
 
                     if location_key is None:
                         print(f"Geen locatie gevonden voor gemeente: '{municipality}'")
 
                     if all([ # checkt dat geen enkele waarde leeg is
                         employee_key,
-                        departement_key,
+                        department_key,
                         date_key,
                         location_key,
                         transport_mode_key,
@@ -1293,7 +1293,7 @@ def update_FactBikeKilometersEmployee(engine):
                     ]):
                         rows_to_insert.append({
                             "employee_key": employee_key,
-                            "departement_key": departement_key,
+                            "department_key": department_key,
                             "date_key": date_key,
                             "location_key": location_key,
                             "transport_mode_key": transport_mode_key,
@@ -1301,7 +1301,7 @@ def update_FactBikeKilometersEmployee(engine):
                         })
                     else:
                         print(f"employee_key: {employee_key}")
-                        print(f"departement_key: {departement_key}")
+                        print(f"department_key: {department_key}")
                         print(f"date_key: {date_key}")
                         print(f"location_key: {location_key}")
                         print(f"transport_mode_key: {transport_mode_key}")
@@ -1315,17 +1315,17 @@ def update_FactBikeKilometersEmployee(engine):
                     IF NOT EXISTS (
                         SELECT 1 FROM FactBikeKilometersEmployee 
                         WHERE employee_key = :employee_key 
-                        AND departement_key = :departement_key 
+                        AND department_key = :department_key 
                         AND date_key = :date_key 
                         AND location_key = :location_key 
                         AND transport_mode_key = :transport_mode_key
                     )
                     BEGIN
                         INSERT INTO FactBikeKilometersEmployee
-                        (employee_key, departement_key, date_key, location_key, transport_mode_key, total_kilometers)
+                        (employee_key, department_key, date_key, location_key, transport_mode_key, total_kilometers)
                         VALUES (
                             :employee_key,
-                            :departement_key,
+                            :department_key,
                             :date_key,
                             :location_key,
                             :transport_mode_key,
@@ -1363,7 +1363,7 @@ def run_incremental_pipeline():
     print("\n--- Stap 4: DimWeatherStation ---")
     update_DimWeatherStation(engine)
 
-    print("\n--- Stap 5: DimDepartement ---")
+    print("\n--- Stap 5: DimDepartment ---")
     update_DimDepartment(engine)
 
     print("\n--- Stap 6: DimEmployee ---")
@@ -1379,8 +1379,8 @@ def run_incremental_pipeline():
     print("\n--- Stap 9: FactMeteo ---")
     update_FactMeteo(engine)
 
-    print("\n--- Stap 10: FactDepartementHeadCount ---")
-    update_FactDepartmentHeadCount(engine)
+    print("\n--- Stap 10: FactDepartmentHeadcount ---")
+    update_FactDepartmentHeadcount(engine)
 
     print("\n--- Stap 11: FactBlueBikeCounts ---")
     update_FactBlueBikeCounts(engine)

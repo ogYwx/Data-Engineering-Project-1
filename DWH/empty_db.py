@@ -19,6 +19,7 @@ def create_tables(engine):
             count = 1
             for query in sql_queries:
                 print(f"   Uitvoeren van query {count}/{len(sql_queries)}...")
+                print(text(query))
                 if query.strip(): # removes empty queries
                     conn.execute(text(query))
                     print("      Success!")
