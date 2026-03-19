@@ -87,6 +87,6 @@ def test_trainstations_locations_count_in_municipality(db, trainstation_name, ex
         name=f"aantal records voor treinstations in {trainstation_name}",
         sql=sql,
         expected=expected_count,
-        params=(trainstation_name),
+        params=(trainstation_name,),
     )
 

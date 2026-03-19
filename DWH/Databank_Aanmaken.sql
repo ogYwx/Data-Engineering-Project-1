@@ -14,6 +14,7 @@ DROP TABLE IF EXISTS DimTransportMode;
 DROP TABLE IF EXISTS DimLocation;
 DROP TABLE IF EXISTS DimTime;
 DROP TABLE IF EXISTS DimDate;
+DROP TABLE IF EXISTS DimTrainstation;
 
 CREATE TABLE DimDate (
     date_key INT PRIMARY KEY,
@@ -117,6 +118,19 @@ CREATE TABLE DimCountingPoint (
     FOREIGN KEY (location_key) REFERENCES DimLocation(location_key)
 );
 
+CREATE TABLE DimTrainstation (
+    trainstation_key INT PRIMARY KEY,
+    station_id VARCHAR(50),
+    trainstation_name VARCHAR(100) NOT NULL,
+    latitude FLOAT NOT NULL,
+    longitude FLOAT NOT NULL,
+    municipality VARCHAR(100),
+    province VARCHAR(100)
+);
+
+
+
+-- Fact tables
 
 CREATE TABLE FactMeteo (
     DateKey INT NOT NULL,

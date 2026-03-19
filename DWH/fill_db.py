@@ -1,4 +1,8 @@
 import datetime
+import re
+import time
+import urllib.parse
+import urllib.request
 import pandas as pd
 import glob
 import os
@@ -61,57 +65,220 @@ def fill_DimTime(engine):
 
 def fill_DimLocation(engine):
     """
-    Vul DimLocation met unieke locaties uit alle bronbestanden:
-    - aws_station.csv (weerstations)
-    - bluebike_locations_*.csv (blue bike locaties)
-    - telpalen_loc.csv (telpalen)
+    Vul DimLocation met unieke locaties uit alle bronbestanden en verrijk missende
+    velden via Nominatim reverse geocoding.
     """
+  
+
+    def clean_text(value):
+        if pd.isna(value):
+            return None
+        value = str(value).strip()
+        return value if value and value.lower() not in {"nan", "none", "null", "<na>"} else None
+
+    def clean_postal(value):
+        if pd.isna(value):
+            return pd.NA
+        match = re.search(r"\d{4}", str(value))
+        return int(match.group()) if match else pd.NA
+
+    def first_text(series):
+        for value in series:
+            value = clean_text(value)
+            if value is not None:
+                return value
+        return None
+
+    def first_postal(series):
+        for value in series:
+            value = clean_postal(value)
+            if not pd.isna(value):
+                return value
+        return pd.NA
+
+    def normalize_province(value):
+        value = clean_text(value)
+        if value is None:
+            return None
+
+        mapping = {
+            "antwerpen": "Antwerpen",
+            "antwerp": "Antwerpen",
+            "anvers": "Antwerpen",
+
+            "limburg": "Limburg",
+
+            "west-vlaanderen": "West-Vlaanderen",
+            "west vlaanderen": "West-Vlaanderen",
+            "west flanders": "West-Vlaanderen",
+            "flandre occidentale": "West-Vlaanderen",
+
+            "oost-vlaanderen": "Oost-Vlaanderen",
+            "oost vlaanderen": "Oost-Vlaanderen",
+            "east flanders": "Oost-Vlaanderen",
+            "flandre orientale": "Oost-Vlaanderen",
+
+            "vlaams-brabant": "Vlaams-Brabant",
+            "vlaams brabant": "Vlaams-Brabant",
+            "flemish brabant": "Vlaams-Brabant",
+            "brabant flamand": "Vlaams-Brabant",
+
+            "waals-brabant": "Waals-Brabant",
+            "waals brabant": "Waals-Brabant",
+            "walloon brabant": "Waals-Brabant",
+            "brabant wallon": "Waals-Brabant",
+
+            "luik": "Luik",
+            "liège": "Luik",
+            "liege": "Luik",
+
+            "namen": "Namen",
+            "namur": "Namen",
+
+            "henegouwen": "Henegouwen",
+            "hainaut": "Henegouwen",
+
+            "luxemburg": "Luxemburg",
+            "luxembourg": "Luxemburg",
+
+            "brussel": "Brussel",
+            "bruxelles": "Brussel",
+            "brussels": "Brussel",
+            "brussels-capital": "Brussel",
+            "brussels capital": "Brussel",
+            "brussels hoofdstedelijk gewest": "Brussel",
+        }
+
+        return mapping.get(value.lower(), value)
+
+    def province_from_postal_code(postal_code):
+        try:
+            pc = int(postal_code)
+        except Exception:
+            return None
+
+        if 1000 <= pc <= 1299:
+            return "Brussel"
+        if 1300 <= pc <= 1499:
+            return "Waals-Brabant"
+        if 1500 <= pc <= 1999:
+            return "Vlaams-Brabant"
+        if 2000 <= pc <= 2999:
+            return "Antwerpen"
+        if 3000 <= pc <= 3499:
+            return "Vlaams-Brabant"
+        if 3500 <= pc <= 3999:
+            return "Limburg"
+        if 4000 <= pc <= 4999:
+            return "Luik"
+        if 5000 <= pc <= 5999:
+            return "Namen"
+        if 6000 <= pc <= 6599:
+            return "Henegouwen"
+        if 6600 <= pc <= 6999:
+            return "Luxemburg"
+        if 7000 <= pc <= 7999:
+            return "Henegouwen"
+        if 8000 <= pc <= 8999:
+            return "West-Vlaanderen"
+        if 9000 <= pc <= 9999:
+            return "Oost-Vlaanderen"
+
+        return None
+
+    def reverse_nominatim(lat, lon, cache):
+        key = (round(float(lat), 6), round(float(lon), 6))
+        if key in cache:
+            return cache[key]
+
+        params = urllib.parse.urlencode({
+            "format": "jsonv2",
+            "lat": f"{key[0]:.6f}",
+            "lon": f"{key[1]:.6f}",
+            "zoom": 18,
+            "addressdetails": 1,
+            "accept-language": "nl",
+        })
+
+        url = f"https://nominatim.openstreetmap.org/reverse?{params}"
+        req = urllib.request.Request(
+            url,
+            headers={
+                "User-Agent": "dep-g20-datawarehouse/1.0 (student project)"
+            }
+        )
+
+        result = {
+            "postal_code": pd.NA,
+            "municipality": None,
+            "main_municipality": None,
+            "province": None,
+        }
+
+        try:
+            with urllib.request.urlopen(req, timeout=30) as response:
+                data = json.loads(response.read().decode("utf-8"))
+                address = data.get("address", {})
+
+            municipality = clean_text(
+                address.get("city")
+                or address.get("town")
+                or address.get("village")
+                or address.get("municipality")
+                or address.get("hamlet")
+            )
+
+            main_municipality = clean_text(
+                address.get("municipality")
+                or address.get("city")
+                or address.get("town")
+                or address.get("village")
+                or municipality
+            )
+
+            province = normalize_province(
+                address.get("state")
+                or address.get("province")
+                or address.get("region")
+                or address.get("county")
+            )
+
+            result = {
+                "postal_code": clean_postal(address.get("postcode")),
+                "municipality": municipality,
+                "main_municipality": main_municipality,
+                "province": province,
+            }
+
+        except Exception:
+            pass
+
+        cache[key] = result
+        time.sleep(1.1)
+        return result
 
     all_locations = []
-
-    province_map = {
-        'Antwerpen': 'Antwerpen',
-        'Limburg': 'Limburg',
-        'West-Vlaanderen': 'West-Vlaanderen',
-        'Oost-Vlaanderen': 'Oost-Vlaanderen',
-        'Luxembourg': 'Luxemburg',
-        'Luxemburg': 'Luxemburg',
-        'Liège': 'Luik',
-        'Liege': 'Luik',
-        'Luik': 'Luik',
-        'Namur': 'Namen',
-        'Namen': 'Namen'
-    }
 
     # ===================== 1. Weerstations =====================
     bestand = "data/aws_station.csv"
     if os.path.exists(bestand):
         df = pd.read_csv(bestand)
 
-        if 'the_geom' in df.columns and ('Latitude' not in df.columns or 'Longitude' not in df.columns):
-            coords = df['the_geom'].astype(str).str.extract(
-                r'POINT\s*\(\s*([^\s]+)\s+([^\s\)]+)\s*\)'
+        if "the_geom" in df.columns and ("Latitude" not in df.columns or "Longitude" not in df.columns):
+            coords = df["the_geom"].astype(str).str.extract(
+                r"POINT\s*\(\s*([^\s]+)\s+([^\s\)]+)\s*\)"
             )
-            df['Latitude'] = pd.to_numeric(coords[0], errors='coerce')
-            df['Longitude'] = pd.to_numeric(coords[1], errors='coerce')
+            df["Longitude"] = pd.to_numeric(coords[0], errors="coerce")
+            df["Latitude"] = pd.to_numeric(coords[1], errors="coerce")
 
-        if 'Latitude' in df.columns and 'Longitude' in df.columns:
+        if "Latitude" in df.columns and "Longitude" in df.columns:
             loc = pd.DataFrame()
-            loc['latitude'] = pd.to_numeric(df['Latitude'], errors='coerce')
-            loc['longitude'] = pd.to_numeric(df['Longitude'], errors='coerce')
-            loc['postal_code'] = pd.to_numeric(df['postcode'], errors='coerce') if 'postcode' in df.columns else None
-            loc['municipality'] = df['gemeente'].astype(str).str.strip() if 'gemeente' in df.columns else None
-            loc['main_municipality'] = df['gemeente'].astype(str).str.strip() if 'gemeente' in df.columns else None
-
-            if 'provincie' in df.columns:
-                loc['province'] = (
-                    df['provincie']
-                    .astype(str)
-                    .str.strip()
-                    .replace(province_map)
-                )
-            else:
-                loc['province'] = None
+            loc["latitude"] = pd.to_numeric(df["Latitude"], errors="coerce")
+            loc["longitude"] = pd.to_numeric(df["Longitude"], errors="coerce")
+            loc["postal_code"] = pd.to_numeric(df["postcode"], errors="coerce") if "postcode" in df.columns else pd.NA
+            loc["municipality"] = df["gemeente"].apply(clean_text) if "gemeente" in df.columns else None
+            loc["main_municipality"] = df["gemeente"].apply(clean_text) if "gemeente" in df.columns else None
+            loc["province"] = df["provincie"].apply(normalize_province) if "provincie" in df.columns else None
 
             all_locations.append(loc)
             print(f"  - {len(loc)} locaties uit aws_station.csv")
@@ -121,14 +288,14 @@ def fill_DimLocation(engine):
     for f in csv_files:
         df = pd.read_csv(f)
 
-        if 'latitude' in df.columns and 'longitude' in df.columns:
+        if "latitude" in df.columns and "longitude" in df.columns:
             loc = pd.DataFrame()
-            loc['latitude'] = pd.to_numeric(df['latitude'], errors='coerce')
-            loc['longitude'] = pd.to_numeric(df['longitude'], errors='coerce')
-            loc['postal_code'] = None
-            loc['municipality'] = None
-            loc['main_municipality'] = None
-            loc['province'] = None
+            loc["latitude"] = pd.to_numeric(df["latitude"], errors="coerce")
+            loc["longitude"] = pd.to_numeric(df["longitude"], errors="coerce")
+            loc["postal_code"] = pd.NA
+            loc["municipality"] = None
+            loc["main_municipality"] = None
+            loc["province"] = None
 
             all_locations.append(loc)
             print(f"  - {len(loc)} locaties uit {os.path.basename(f)}")
@@ -136,60 +303,38 @@ def fill_DimLocation(engine):
     # ===================== 3. Telpalen =====================
     bestand = "data/telpalen_loc.csv"
     if os.path.exists(bestand):
-        df = pd.read_csv(bestand, sep=';')
+        df = pd.read_csv(bestand, sep=";")
 
         col_mapping = {}
         for col in df.columns:
             cl = col.lower().strip()
-            if cl == 'latitude':
-                col_mapping[col] = 'latitude'
-            elif cl == 'longitude':
-                col_mapping[col] = 'longitude'
-            elif cl in ('postalcode', 'postal_code', 'zipcode'):
-                col_mapping[col] = 'postal_code'
-            elif cl in ('municipality', 'gemeente', 'city'):
-                col_mapping[col] = 'municipality'
-            elif cl in ('main_municipality', 'hoofdgemeente', 'deelgemeente'):
-                col_mapping[col] = 'main_municipality'
-            elif cl in ('province', 'provincie'):
-                col_mapping[col] = 'province'
-            elif cl in ('name', 'naam', 'location', 'locatie'):
-                col_mapping[col] = 'counting_point_name'
-
+            if cl == "latitude":
+                col_mapping[col] = "latitude"
+            elif cl == "longitude":
+                col_mapping[col] = "longitude"
+            elif cl in ("postalcode", "postal_code", "zipcode", "postcode"):
+                col_mapping[col] = "postal_code"
+            elif cl in ("municipality", "gemeente", "city"):
+                col_mapping[col] = "municipality"
+            elif cl in ("main_municipality", "hoofdgemeente", "deelgemeente"):
+                col_mapping[col] = "main_municipality"
+            elif cl in ("province", "provincie"):
+                col_mapping[col] = "province"
 
         df = df.rename(columns=col_mapping)
 
-        needed = ['latitude', 'longitude', 'postal_code', 'municipality', 'main_municipality', 'province']
+        needed = ["latitude", "longitude", "postal_code", "municipality", "main_municipality", "province"]
         for col in needed:
             if col not in df.columns:
                 df[col] = None
 
         loc = df[needed].copy()
-        loc['latitude'] = pd.to_numeric(loc['latitude'], errors='coerce')
-        loc['longitude'] = pd.to_numeric(loc['longitude'], errors='coerce')
-        loc['postal_code'] = pd.to_numeric(loc['postal_code'], errors='coerce')
-
-        loc['municipality'] = (
-            loc['municipality']
-            .astype(str)
-            .str.strip()
-            .replace({'nan': None, 'None': None, '': None})
-        )
-
-        loc['main_municipality'] = (
-            loc['main_municipality']
-            .astype(str)
-            .str.strip()
-            .replace({'nan': None, 'None': None, '': None})
-        )
-
-        loc['province'] = (
-            loc['province']
-            .astype(str)
-            .str.strip()
-            .replace({'nan': None, 'None': None, '': None})
-            .replace(province_map)
-        )
+        loc["latitude"] = pd.to_numeric(loc["latitude"], errors="coerce")
+        loc["longitude"] = pd.to_numeric(loc["longitude"], errors="coerce")
+        loc["postal_code"] = loc["postal_code"].apply(clean_postal)
+        loc["municipality"] = loc["municipality"].apply(clean_text)
+        loc["main_municipality"] = loc["main_municipality"].apply(clean_text)
+        loc["province"] = loc["province"].apply(normalize_province)
 
         all_locations.append(loc)
         print(f"  - {len(loc)} locaties uit telpalen_loc.csv")
@@ -201,33 +346,86 @@ def fill_DimLocation(engine):
     # ===================== Combineer en opschonen =====================
     df_all = pd.concat(all_locations, ignore_index=True)
 
-    df_all = df_all.dropna(subset=['latitude', 'longitude'])
+    df_all["latitude"] = pd.to_numeric(df_all["latitude"], errors="coerce").round(6)
+    df_all["longitude"] = pd.to_numeric(df_all["longitude"], errors="coerce").round(6)
+    df_all = df_all.dropna(subset=["latitude", "longitude"]).copy()
 
-    df_all['latitude'] = pd.to_numeric(df_all['latitude'], errors='coerce').round(6)
-    df_all['longitude'] = pd.to_numeric(df_all['longitude'], errors='coerce').round(6)
-    df_all['postal_code'] = pd.to_numeric(df_all['postal_code'], errors='coerce').astype('Int64')
+    df_all["postal_code"] = df_all["postal_code"].apply(clean_postal)
+    df_all["municipality"] = df_all["municipality"].apply(clean_text)
+    df_all["main_municipality"] = df_all["main_municipality"].apply(clean_text)
+    df_all["province"] = df_all["province"].apply(normalize_province)
 
-    for col in ['municipality', 'main_municipality', 'province']:
-        df_all[col] = (
-            df_all[col]
-            .astype(str)
-            .str.strip()
-            .replace({'nan': None, 'None': None, '': None})
-        )
+    # Slim samenvoegen per coördinaat i.p.v. zomaar eerste rij te houden
+    df_all = (
+        df_all.groupby(["latitude", "longitude"], as_index=False)
+        .agg({
+            "postal_code": first_postal,
+            "municipality": first_text,
+            "main_municipality": first_text,
+            "province": first_text,
+        })
+    )
 
-    df_all = df_all.drop_duplicates(subset=['latitude', 'longitude']).reset_index(drop=True)
-    df_all['location_key'] = range(1, len(df_all) + 1)
+    # ===================== Nominatim fallback =====================
+    cache = {}
+    mask_missing = (
+        df_all["postal_code"].isna()
+        | df_all["municipality"].isna()
+        | df_all["main_municipality"].isna()
+        | df_all["province"].isna()
+    )
+
+    missing_idx = df_all.index[mask_missing].tolist()
+    print(f"  - {len(missing_idx)} locaties te verrijken via Nominatim")
+
+    for i, idx in enumerate(missing_idx, start=1):
+        geo = reverse_nominatim(df_all.at[idx, "latitude"], df_all.at[idx, "longitude"], cache)
+
+        if pd.isna(df_all.at[idx, "postal_code"]):
+            df_all.at[idx, "postal_code"] = geo["postal_code"]
+
+        if clean_text(df_all.at[idx, "municipality"]) is None:
+            df_all.at[idx, "municipality"] = geo["municipality"]
+
+        if clean_text(df_all.at[idx, "main_municipality"]) is None:
+            df_all.at[idx, "main_municipality"] = geo["main_municipality"]
+
+        if clean_text(df_all.at[idx, "province"]) is None:
+            df_all.at[idx, "province"] = geo["province"]
+
+        if i % 25 == 0 or i == len(missing_idx):
+            print(f"    {i}/{len(missing_idx)} verrijkt")
+
+    # Finale fallback
+    df_all["municipality"] = df_all["municipality"].apply(clean_text)
+    df_all["main_municipality"] = df_all["main_municipality"].apply(clean_text)
+    df_all["province"] = df_all["province"].apply(normalize_province)
+    df_all["postal_code"] = df_all["postal_code"].apply(clean_postal).astype("Int64")
+
+    df_all["municipality"] = df_all["municipality"].combine_first(df_all["main_municipality"])
+    df_all["main_municipality"] = df_all["main_municipality"].combine_first(df_all["municipality"])
+    df_all["province"] = df_all["province"].combine_first(df_all["postal_code"].apply(province_from_postal_code))
+
+    df_all = df_all.reset_index(drop=True)
+    df_all["location_key"] = range(1, len(df_all) + 1)
 
     df_all = df_all[
-        ['location_key', 'latitude', 'longitude', 'postal_code', 'municipality', 'main_municipality', 'province']
+        ["location_key", "latitude", "longitude", "postal_code", "municipality", "main_municipality", "province"]
     ]
 
+    print("  - NULL municipality:", int(df_all["municipality"].isna().sum()))
+    print("  - NULL main_municipality:", int(df_all["main_municipality"].isna().sum()))
+    print("  - NULL province:", int(df_all["province"].isna().sum()))
+    print("  - NULL postal_code:", int(df_all["postal_code"].isna().sum()))
+
     try:
-        df_all.to_sql('DimLocation', engine, if_exists='append', index=False)
+        with engine.begin() as conn:
+            conn.execute(text("DELETE FROM DimLocation"))
+
+        df_all.to_sql("DimLocation", engine, if_exists="append", index=False)
         print(f"Gelukt! {len(df_all)} locaties toegevoegd aan DimLocation")
     except Exception as e:
         print(f"Fout bij wegschrijven DimLocation: {e}")
-
 
 
 def fill_DimTransportMode(engine):
@@ -340,6 +538,7 @@ def fill_DimWeatherStation(engine):
         print(f"Gelukt! {len(df_final)} weerstations toegevoegd aan DimWeatherstation")
     except Exception as e:
         print(f"Fout bij wegschrijven DimWeatherstation: {e}")
+
 
 def fill_DimDepartment(engine):    
     bestand = "data/20260209_Veerle_Depestele_Aantallen_per_Entiteit.xlsx"
@@ -472,7 +671,133 @@ def fill_DimEmployee(engine):
         print(f"Fout bij wegschrijven DimEmployee: {e}")
 
 
+def fill_DimTrainstation(engine):
+    """Vul DimTrainstation met unieke NMBS-stations die een Blue-bike locatie binnen 500m hebben."""
+
+    def normalize_columns(df):
+        df = df.copy()
+        df.columns = [str(c).strip().lower() for c in df.columns]
+        return df
+
+    def pick_col(df, candidates):
+        for col in candidates:
+            if col in df.columns:
+                return col
+        return None
+
+    def clean_text(value):
+        if pd.isna(value):
+            return None
+        value = str(value).strip()
+        return value if value and value.lower() not in {"nan", "none", "null"} else None
+
+    bluebike_nmbs_files = glob.glob("data/bluebike_nmbs_500m_*.csv")
+    nmbs_files = glob.glob("data/nmbs_stations_*.csv")
+
+    if not bluebike_nmbs_files or not nmbs_files:
+        return
+
+    link_file = max(bluebike_nmbs_files, key=os.path.getctime)
+    station_file = max(nmbs_files, key=os.path.getctime)
+
+    df_link = normalize_columns(pd.read_csv(link_file))
+    df_station = normalize_columns(pd.read_csv(station_file))
+
+    link_station_id_col = pick_col(df_link, ["station_id"])
+    link_station_name_col = pick_col(df_link, ["station_naam", "station_name", "name"])
+
+    station_id_col = pick_col(df_station, ["id", "station_id"])
+    station_name_col = pick_col(df_station, ["name", "station_name", "station_naam", "stop_name"])
+    lat_col = pick_col(df_station, ["latitude", "lat", "stop_lat"])
+    lon_col = pick_col(df_station, ["longitude", "lon", "lng", "stop_lon"])
+
+    required = [link_station_id_col, link_station_name_col, station_id_col, station_name_col, lat_col, lon_col]
+    if any(col is None for col in required):
+        return
+
+    df_link[link_station_id_col] = df_link[link_station_id_col].astype(str).str.strip()
+    df_station[station_id_col] = df_station[station_id_col].astype(str).str.strip()
+
+    link_lookup = (
+        df_link[[link_station_id_col, link_station_name_col]]
+        .dropna()
+        .drop_duplicates()
+        .rename(columns={
+            link_station_id_col: "station_id",
+            link_station_name_col: "trainstation_name"
+        })
+    )
+
+    df = df_station[df_station[station_id_col].isin(link_lookup["station_id"])].copy()
+    df["station_id"] = df[station_id_col].astype(str).str.strip()
+    df = df.merge(link_lookup, on="station_id", how="left")
+
+    df["trainstation_name"] = df["trainstation_name"].combine_first(df[station_name_col].apply(clean_text))
+    df["latitude"] = pd.to_numeric(df[lat_col], errors="coerce").round(6)
+    df["longitude"] = pd.to_numeric(df[lon_col], errors="coerce").round(6)
+
+    # Load DimLocation with all its Nominatim-enriched data
+    with engine.connect() as conn:
+        dim_loc = pd.read_sql_query(text("SELECT * FROM DimLocation"), conn)
+
+    dim_loc = normalize_columns(dim_loc)
+    loc_lat = pick_col(dim_loc, ["latitude", "lat"])
+    loc_lon = pick_col(dim_loc, ["longitude", "lon", "lng"])
+    loc_muni = pick_col(dim_loc, ["municipality", "gemeente"])
+    loc_prov = pick_col(dim_loc, ["province", "provincie"])
+
+    if not all([loc_lat, loc_lon, loc_muni, loc_prov]):
+        print(f"DimLocation kolommen niet gevonden: {list(dim_loc.columns)}")
+        return
+
+    dim_loc["_lat"] = pd.to_numeric(dim_loc[loc_lat], errors="coerce")
+    dim_loc["_lon"] = pd.to_numeric(dim_loc[loc_lon], errors="coerce")
+    dim_loc["_muni"] = dim_loc[loc_muni].apply(clean_text)
+    dim_loc["_prov"] = dim_loc[loc_prov].apply(clean_text)
+    dim_loc = dim_loc.dropna(subset=["_lat", "_lon", "_prov"]).reset_index(drop=True)
+
+    # For each train station find nearest DimLocation
+    def nearest_location(row):
+        if pd.isna(row["latitude"]) or pd.isna(row["longitude"]) or dim_loc.empty:
+            return pd.Series([None, None])
+
+        d = (dim_loc["_lat"] - row["latitude"]) ** 2 + (dim_loc["_lon"] - row["longitude"]) ** 2
+        nearest = dim_loc.loc[d.idxmin()]
+        return pd.Series([nearest["_muni"], nearest["_prov"]])
+
+    df[["municipality", "province"]] = df.apply(nearest_location, axis=1)
+
+    df = df.dropna(subset=["trainstation_name", "latitude", "longitude"])
+    df = df[df["trainstation_name"].str.strip() != ""]
+    df = df.drop_duplicates(subset=["latitude", "longitude"])
+    df = df.drop_duplicates(subset=["trainstation_name"])
+    df = df.sort_values("trainstation_name").reset_index(drop=True)
+
+    df["trainstation_key"] = range(1, len(df) + 1)
+
+    df_final = df[
+        [
+            "trainstation_key",
+            "station_id",
+            "trainstation_name",
+            "latitude",
+            "longitude",
+            "municipality",
+            "province",
+        ]
+    ].copy()
+
+    print(df_final["province"].value_counts(dropna=False))
+
+    with engine.begin() as conn:
+        conn.execute(text("DELETE FROM DimTrainstation"))
+
+    df_final.to_sql("DimTrainstation", engine, if_exists="append", index=False)
+
+
 def fill_DimCountingPoint(engine):
+
+
     """Vul DimCountingPoint met telpalen, gekoppeld aan DimLocation."""
     import re
 
@@ -1399,7 +1724,6 @@ def fill_FactMeteo(engine):
         print(f"Fout bij wegschrijven FactMeteo: {e}")
 
 
-
 def fill_FactDepartmentHeadCount(engine):
     """Vul FactDepartementHeadCount met headcount per departement per maand."""
     mogelijke_bestanden = glob.glob("data/*Aantallen_per_Entiteit*")
@@ -1848,20 +2172,25 @@ def run_pipeline():
     print("\n--- Stap 9: DimCountingPoint ---")
     fill_DimCountingPoint(engine)
 
+    print("\n--- Stap 10: DimTrainstation ---")
+    fill_DimTrainstation(engine)
+
+   
+
     # Stap 3: Vul de feitentabellen (afhankelijk van dimensies)
-    print("\n--- Stap 10: FactMeteo ---")
+    print("\n--- Stap 11: FactMeteo ---")
     fill_FactMeteo(engine)
 
-    print("\n--- Stap 11: FactDepartementHeadCount ---")
+    print("\n--- Stap 12: FactDepartementHeadCount ---")
     fill_FactDepartmentHeadCount(engine)
 
-    print("\n--- Stap 12: FactBlueBikeCounts ---")
+    print("\n--- Stap 13: FactBlueBikeCounts ---")
     fill_FactBlueBikeCounts(engine)
 
-    print("\n--- Stap 13: FactBikeKilometersEmployee ---")
+    print("\n--- Stap 14: FactBikeKilometersEmployee ---")
     fill_FactBikeKilometersEmployee(engine)
 
-    print("\n--- Stap 14: FactCountings ---")
+    print("\n--- Stap 15: FactCountings ---")
     fill_FactCountings(engine)
 
     print("\n" + "=" * 60)
