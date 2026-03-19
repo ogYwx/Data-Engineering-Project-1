@@ -14,11 +14,17 @@ def create_tables(engine):
             # read and create procedure
             with open("DWH/Databank_Aanmaken.sql", "r", encoding="utf-8") as file:
                 sql_queries = file.read().split(';')
-
+            
+            print("--- Begin aanmaken van lege databank 'DEPI_DWH' ---")
+            count = 1
             for query in sql_queries:
+                print(f"   Uitvoeren van query {count}/{len(sql_queries)}...")
                 if query.strip(): # removes empty queries
                     conn.execute(text(query))
-            print("Databank succesvol aangemaakt")
+                    print("      Success!")
+                else: print("      Query is leeg; overgeslagen.")
+                count += 1
+            print(" --- Databank succesvol aangemaakt ---")
 
     except Exception as e:
         print(f"Fout bij wegschrijven DimDate: {e}")

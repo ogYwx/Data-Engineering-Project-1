@@ -1248,18 +1248,20 @@ def update_FactBikeKilometersEmployee(engine):
                 for row in conn.execute(text("SELECT location_key, municipality FROM DimLocation"))
             }
 
-        transport_mode_key = conn.execute(
-            text("""
-                SELECT TOP 1 transport_mode_key
-                FROM DimTransportMode
-                WHERE transport_mode_name = 'bike'
-            """)
-        ).scalar()
+            transport_mode_key = conn.execute(
+                text("""
+                    SELECT TOP 1 transport_mode_key
+                    FROM DimTransportMode
+                    WHERE transport_mode_name = 'Fiets'
+                """)
+            ).scalar()
 
             rows_to_insert = []
 
             # --- Process CSV files ---
             for path in folder.rglob("*.csv"):
+                print(f"CSV {path} gevonden.")
+
                 df = pd.read_csv(path)
 
                 for _, row in df.iterrows():
@@ -1270,49 +1272,72 @@ def update_FactBikeKilometersEmployee(engine):
                     date = row["Datum"]
                     distance = int(float(row["Afstand"]))
 
-                    date_key = int(date.replace("-", ""))
+                    date_key = int(pd.to_datetime(date).strftime("%Y%m%d"))
 
                     departement_key = departements.get(entity)
-                    location_key = locations.get(municipality)
+                    location_key = locations.get(str(municipality).upper())
 
-                    if departement_key is None or location_key is None:
-                        continue
+                    if departement_key is None:
+                        print(f"Geen departement gevonden voor enteit: '{entity}'")
 
-                    rows_to_insert.append({
-                        "employee_key": employee_key,
-                        "departement_key": departement_key,
-                        "date_key": date_key,
-                        "location_key": location_key,
-                        "transport_mode_key": transport_mode_key,
-                        "total_kilometers": distance
-                    })
+                    if location_key is None:
+                        print(f"Geen locatie gevonden voor gemeente: '{municipality}'")
 
-        # --- Bulk insert ---
-        conn.execute(
-            text("""
-                IF NOT EXISTS (
-                    SELECT 1 FROM FactBikeKilometersEmployee 
-                    WHERE employee_key = :employee_key 
-                      AND departement_key = :departement_key 
-                      AND date_key = :date_key 
-                      AND location_key = :location_key 
-                      AND transport_mode_key = :transport_mode_key
-                )
-                BEGIN
-                    INSERT INTO FactBikeKilometersEmployee
-                    (employee_key, departement_key, date_key, location_key, transport_mode_key, total_kilometers)
-                    VALUES (
-                        :employee_key,
-                        :departement_key,
-                        :date_key,
-                        :location_key,
-                        :transport_mode_key,
-                        :total_kilometers
+                    if all([ # checkt dat geen enkele waarde leeg is
+                        employee_key,
+                        departement_key,
+                        date_key,
+                        location_key,
+                        transport_mode_key,
+                        distance
+                    ]):
+                        rows_to_insert.append({
+                            "employee_key": employee_key,
+                            "departement_key": departement_key,
+                            "date_key": date_key,
+                            "location_key": location_key,
+                            "transport_mode_key": transport_mode_key,
+                            "total_kilometers": distance
+                        })
+                    else:
+                        print(f"employee_key: {employee_key}")
+                        print(f"departement_key: {departement_key}")
+                        print(f"date_key: {date_key}")
+                        print(f"location_key: {location_key}")
+                        print(f"transport_mode_key: {transport_mode_key}")
+                        print(f"total_kilometers: {distance}\n")
+            
+            print("Total rows:", len(rows_to_insert))
+
+            # --- Bulk insert ---
+            conn.execute(
+                text("""
+                    IF NOT EXISTS (
+                        SELECT 1 FROM FactBikeKilometersEmployee 
+                        WHERE employee_key = :employee_key 
+                        AND departement_key = :departement_key 
+                        AND date_key = :date_key 
+                        AND location_key = :location_key 
+                        AND transport_mode_key = :transport_mode_key
                     )
-                END
-            """),
-            rows_to_insert
-        )
+                    BEGIN
+                        INSERT INTO FactBikeKilometersEmployee
+                        (employee_key, departement_key, date_key, location_key, transport_mode_key, total_kilometers)
+                        VALUES (
+                            :employee_key,
+                            :departement_key,
+                            :date_key,
+                            :location_key,
+                            :transport_mode_key,
+                            :total_kilometers
+                        )
+                    END
+                """),
+                rows_to_insert
+            )
+            print("FactBikeKilometersEmployee succesvol opgevuld.")
+    except Exception as e:
+        print(e)
 
 
 # ===================== PIPELINE =====================
