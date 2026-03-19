@@ -40,19 +40,20 @@ nmbs_df = pd.read_csv(max(nmbs_files, key=os.path.getctime))
 print(f"{len(nmbs_df)} NMBS stations gevonden")
 
 # 3. AFSTANDEN BEREKENEN (binnen 500 meter)
-print("\nStap 3: Afstanden berekenen")
+print("\\nStap 3: Afstanden berekenen")
 resultaten = []
 totaal = len(bluebike_df) * len(nmbs_df)
 count = 0
 
 for _, bluebike in bluebike_df.iterrows():
     for _, station in nmbs_df.iterrows():
-        afstand = haversine(bluebike['latitude'], bluebike['longitude'],
-                           station['latitude'], station['longitude'])
-        
+        afstand = haversine(
+            bluebike['latitude'], bluebike['longitude'],
+            station['latitude'], station['longitude']
+        )
+
         if afstand <= 500:
             resultaten.append({
-                # Blue-bike gegevens (volledig)
                 'bluebike_id': bluebike['id'],
                 'bluebike_naam': bluebike['name'],
                 'bluebike_lat': bluebike['latitude'],
@@ -60,38 +61,36 @@ for _, bluebike in bluebike_df.iterrows():
                 'e_bikes_available': bluebike['e_bikes_available'],
                 'blue_bikes_available': bluebike['blue_bikes_available'],
                 'total_blue_bikes_available': bluebike['total_bikes_available'],
-                # NMBS gegevens
                 'station_id': station['id'],
                 'station_naam': station['name'],
+                'afstand_meter': round(afstand, 2)
             })
-        
+
         count += 1
         if count % 1000 == 0:
             print(f"{count}/{totaal} combinaties verwerkt")
 
 # 4. RESULTATEN OPSLAAN
-print("\nStap 4: Resultaten opslaan")
+print("\\nStap 4: Resultaten opslaan")
 if resultaten:
     result_df = pd.DataFrame(resultaten)
     result_df = result_df.sort_values(['bluebike_naam', 'afstand_meter'])
-    
-    csv_path = os.path.join(data_folder, f"bluebike_nmbs 500m_{timestamp}.csv")
+
+    csv_path = os.path.join(data_folder, f"bluebike_nmbs_500m_{timestamp}.csv")
     result_df.to_csv(csv_path, index=False, encoding="utf-8-sig")
-    
+
     print(f"{len(resultaten)} koppelingen gevonden")
     print(f"Opgeslagen in: {csv_path}")
-    
-    # Toon voorbeeld van de data
-    print("\nEerste 3 rijen als voorbeeld:")
+
+    print("\\nEerste 3 rijen als voorbeeld:")
     print(result_df[['bluebike_naam', 'station_naam', 'afstand_meter']].head(3))
-    
-    # Welke Blue-bike locaties hebben GEEN station?
+
     bluebike_met = set(result_df['bluebike_id'].unique())
     bluebike_zonder = set(bluebike_df['id'].unique()) - bluebike_met
-    
+
     if bluebike_zonder:
-        print(f"\n{len(bluebike_zonder)} Blue-bike locaties zonder station binnen 500m")
+        print(f"\\n{len(bluebike_zonder)} Blue-bike locaties zonder station binnen 500m")
 else:
     print("Geen Blue-bike locaties binnen 500m van een station")
 
-print("\nKlaar!")
+print("\\nKlaar!")
