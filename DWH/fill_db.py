@@ -721,6 +721,8 @@ def fill_DimEmployee(engine):
     except Exception as e:
         print(f"Fout bij wegschrijven DimEmployees: {e}")
 
+
+
 def fill_DimTrainstation(engine):
     """Vul DimTrainstation met unieke NMBS-stations die een Blue-bike locatie binnen 500m hebben."""
 
@@ -827,15 +829,21 @@ def fill_DimTrainstation(engine):
     df["trainstation_key"] = range(1, len(df) + 1)
 
     df_final = df[
-        [
-            "station_id",
-            "trainstation_name",
-            "latitude",
-            "longitude",
-            "municipality",
-            "province",
-        ]
-    ].copy()
+    [
+        "station_id",
+        "trainstation_name",
+        "latitude",
+        "longitude",
+        "municipality",
+        "province",
+    ]
+        ].copy()
+
+    # Rename to match the actual database column names
+    df_final = df_final.rename(columns={"station_id": "trainstation_id"})
+
+    # Add zipcode column (set to None since we don't have it)
+    df_final["zipcode"] = None
 
     # Rename to match database column names
     df_final = df_final.rename(columns={"station_id": "trainstation_id"})
@@ -847,7 +855,9 @@ def fill_DimTrainstation(engine):
     with engine.begin() as conn:
         conn.execute(text("DELETE FROM DimTrainstation"))
 
+    # Don't include trainstation_key — it's IDENTITY(1,1), SQL Server generates it
     df_final.to_sql("DimTrainstation", engine, if_exists="append", index=False)
+
 
 
 def fill_DimCountingPoint(engine):

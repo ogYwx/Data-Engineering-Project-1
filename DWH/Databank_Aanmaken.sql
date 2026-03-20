@@ -101,9 +101,10 @@ CREATE TABLE DimEmployee (
     department_name VARCHAR(100),
     zipcode INT,
     province VARCHAR(100),
-    entity VARCHAR(10),
+    entity VARCHAR(100),
     head_campus VARCHAR(50)
 );
+
 
 CREATE TABLE DimCountingPoint (
     counting_point_key INT PRIMARY KEY,
