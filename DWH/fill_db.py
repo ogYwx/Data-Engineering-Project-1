@@ -687,7 +687,7 @@ def fill_DimEmployee(engine):
         "head_campus": df["Hoofdcampus"] if "Hoofdcampus" in df.columns else None,
     })
 
-    # Drop rijen zonder key of zipcode
+    # Drop rijen zonder key of zipcode zorgt dat er geen null values in de db komen 
     df_emp = df_emp.dropna(subset=["employee_key", "zipcode"])
     df_emp["employee_key"] = df_emp["employee_key"].astype(int)
     df_emp["employee_id"] = df_emp["employee_id"].astype(int)
