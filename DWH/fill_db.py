@@ -845,13 +845,8 @@ def fill_DimTrainstation(engine):
     # Add zipcode column (set to None since we don't have it)
     df_final["zipcode"] = None
 
-    # Rename to match database column names
-    df_final = df_final.rename(columns={"station_id": "trainstation_id"})
-
-    # Add zipcode column (set to None since we don't have it)
-    df_final["zipcode"] == None
-
     print(df_final["province"].value_counts(dropna=False))
+    
     with engine.begin() as conn:
         conn.execute(text("DELETE FROM DimTrainstation"))
 
