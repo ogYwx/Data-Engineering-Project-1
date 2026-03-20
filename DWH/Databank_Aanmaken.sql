@@ -6,12 +6,12 @@ DROP TABLE IF EXISTS FactDepartmentHeadcount;
 DROP TABLE IF EXISTS FactMeteo;
 
 DROP TABLE IF EXISTS DimCountingPoint;
-DROP TABLE IF EXISTS DimEmployees;
+DROP TABLE IF EXISTS DimEmployee;
 DROP TABLE IF EXISTS DimBlueBikeLocation;
 DROP TABLE IF EXISTS DimDepartment;
 DROP TABLE IF EXISTS DimWeatherStation;
 DROP TABLE IF EXISTS DimTransportMode;
-DROP TABLE IF EXISTS DimLocation;
+--DROP TABLE IF EXISTS DimLocation;
 DROP TABLE IF EXISTS DimTime;
 DROP TABLE IF EXISTS DimDate;
 DROP TABLE IF EXISTS DimTrainstation;
@@ -49,15 +49,15 @@ CREATE TABLE DimTime (
     hour12 INT
 );
 
-CREATE TABLE DimLocation (
-    location_key INT PRIMARY KEY,
-    latitude FLOAT NOT NULL,
-    longitude FLOAT NOT NULL,
-    postal_code INT,
-    municipality VARCHAR(100),
-    main_municipality VARCHAR(100),
-    province VARCHAR(100)
-);
+--CREATE TABLE DimLocation (
+--    location_key INT PRIMARY KEY,
+--    latitude FLOAT NOT NULL,
+--    longitude FLOAT NOT NULL,
+--    postal_code INT,
+--    municipality VARCHAR(100),
+--    main_municipality VARCHAR(100),
+--    province VARCHAR(100)
+--);
 
 CREATE TABLE DimTransportMode (
     transport_mode_key INT PRIMARY KEY,
@@ -95,8 +95,12 @@ CREATE TABLE DimBlueBikeLocation (
     FOREIGN KEY (location_key) REFERENCES DimLocation(location_key)
 );
 
-CREATE TABLE DimEmployees (
+CREATE TABLE DimEmployee (
     employee_key INT PRIMARY KEY,
+    employee_id INT,
+    department_name VARCHAR(100),
+    zipcode INT,
+    province VARCHAR(100),
     entity VARCHAR(10),
     head_campus VARCHAR(50)
 );
@@ -190,9 +194,10 @@ CREATE TABLE FactBikeKilometersEmployees (
     date_key INT NOT NULL,
     location_key INT NOT NULL,
     transport_mode_key INT NOT NULL,
+    kilometers FLOAT,
     total_kilometers FLOAT,
     PRIMARY KEY (employee_key, date_key),
-    FOREIGN KEY (employee_key) REFERENCES DimEmployees(employee_key),
+    FOREIGN KEY (employee_key) REFERENCES DimEmployee(employee_key),
     FOREIGN KEY (department_key) REFERENCES DimDepartment(department_key),
     FOREIGN KEY (date_key) REFERENCES DimDate(date_key),
     FOREIGN KEY (location_key) REFERENCES DimLocation(location_key),

@@ -1217,9 +1217,9 @@ def update_DimEmployee(engine):
 
             conn.execute(
                 text("""
-                    IF NOT EXISTS (SELECT 1 FROM DimEmployees WHERE employee_key = :employee_key)
+                    IF NOT EXISTS (SELECT 1 FROM DimEmployee WHERE employee_key = :employee_key)
                     BEGIN
-                        INSERT INTO DimEmployees (employee_key, entity)
+                        INSERT INTO DimEmployee (employee_key, entity)
                         VALUES (:employee_key, :entity)
                     END
                 """),
@@ -1369,7 +1369,7 @@ def run_incremental_pipeline():
     print("\n--- Stap 5: DimDepartment ---")
     update_DimDepartment(engine)
 
-    print("\n--- Stap 6: DimEmployees ---")
+    print("\n--- Stap 6: DimEmployee ---")
     update_DimEmployee(engine)
 
     print("\n--- Stap 7: DimBlueBikeLocation ---")

@@ -7,7 +7,7 @@ TABLE = 'FactBikeKilometersEmployees'
 COLUMNS = {
     "date_key": "date_key",
     "employee_key": "employee_key",
-    "kilometers": "total_kilometers"
+    "kilometers": "kilometers"
 }
 
 check = table(TABLE)
@@ -51,5 +51,5 @@ def test_trainstations_locations_count_in_municipality(db, date_key, expected_co
         sql=sql,
         expected=expected_count,
         tolerance=0.1,
-        params=(date_key),
+        params=(date_key,),
     )
