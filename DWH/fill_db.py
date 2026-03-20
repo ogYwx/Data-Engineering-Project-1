@@ -586,9 +586,9 @@ def fill_DimBlueBikeLocation(engine):
 
     # Haal DimLocation op
     df_location = pd.read_sql(
-    "SELECT location_key, latitude, longitude, municipality, province FROM DimLocation",
-    engine
-)
+        "SELECT location_key, province, municipality, postal_code, latitude, longitude  FROM DimLocation",
+        engine
+    )
 
     # Rond af voor merge voor beter match met DimLocation
     df['lat_round'] = pd.to_numeric(df['latitude'], errors='coerce').round(4)
@@ -596,7 +596,8 @@ def fill_DimBlueBikeLocation(engine):
     df_location['lat_round'] = pd.to_numeric(df_location['latitude'], errors='coerce').round(4)
     df_location['lon_round'] = pd.to_numeric(df_location['longitude'], errors='coerce').round(5)
 
-    df_merged = df.merge(df_location[['location_key', 'lat_round', 'lon_round']], on=['lat_round', 'lon_round'], how='left')
+    df_merged = df.merge(df_location[['location_key', 'province', 'municipality', 'postal_code', 'lat_round', 'lon_round']],
+                         on=['lat_round', 'lon_round'], how='left')
 
     # Verwijder locaties die niet konden gekoppeld worden aan DimLocation 
     if df_merged['location_key'].isna().any():
@@ -611,15 +612,17 @@ def fill_DimBlueBikeLocation(engine):
 
     df_final = pd.DataFrame({
         # gebruik id als primary key voor blue bike locaties, want is uniek 
-        'blue_bikes_location_key': df_merged['id'],
-        'location_key': df_merged['location_key'],
-        'slot_type': df_merged[type_col] if type_col else 'blue-bike',
-        'location_name': df_merged['name'] if 'name' in df_merged.columns else None,
-        'location_description': df_merged['name'] if 'name' in df_merged.columns else None
+        'id': df_merged['id'],
+        'name': df_merged['name'] if 'name' in df_merged.columns else None,
+        'province': df_merged['province'],
+        'municipality': df_merged['municipality'],
+        'postal_code': df_merged['postal_code'],
+        'latitude': df_merged['latitude'],
+        'longitude': df_merged['longitude'],
     })
 
-    # Dedupliceer op blue_bikes_location_key, want dat is de primary key in de database en moet uniek zijn zodat we geen errors krijgen bij het wegschrijven naar de database
-    df_final = df_final.drop_duplicates(subset=['blue_bikes_location_key']).reset_index(drop=True)
+    # Dedupliceer op id, want dat is de primary key in de database en moet uniek zijn zodat we geen errors krijgen bij het wegschrijven naar de database
+    df_final = df_final.drop_duplicates(subset=['id']).reset_index(drop=True)
 
     try:
         df_final.to_sql('DimBlueBikeLocation', engine, if_exists='append', index=False)

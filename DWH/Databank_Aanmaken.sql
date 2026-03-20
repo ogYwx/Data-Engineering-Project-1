@@ -1,20 +1,23 @@
 -- Drop tables if they exist
 DROP TABLE IF EXISTS FactCountings;
-DROP TABLE IF EXISTS FactBikeKilometersEmployees;
+--tDROP TABLE IF EXISTS FactBikeKilometersEmployees;
 DROP TABLE IF EXISTS FactBlueBikeCounts;
 DROP TABLE IF EXISTS FactDepartmentHeadcount;
 DROP TABLE IF EXISTS FactMeteo;
 
 DROP TABLE IF EXISTS DimCountingPoint;
-DROP TABLE IF EXISTS DimEmployee;
+--tDROP TABLE IF EXISTS DimEmployee;
 DROP TABLE IF EXISTS DimBlueBikeLocation;
 DROP TABLE IF EXISTS DimDepartment;
 DROP TABLE IF EXISTS DimWeatherStation;
 DROP TABLE IF EXISTS DimTransportMode;
---DROP TABLE IF EXISTS DimLocation;
+--tDROP TABLE IF EXISTS DimLocation;
 DROP TABLE IF EXISTS DimTime;
 DROP TABLE IF EXISTS DimDate;
 DROP TABLE IF EXISTS DimTrainstation;
+
+
+-- Dim tables
 
 CREATE TABLE DimDate (
     date_key INT PRIMARY KEY,
@@ -49,15 +52,15 @@ CREATE TABLE DimTime (
     hour12 INT
 );
 
---CREATE TABLE DimLocation (
---    location_key INT PRIMARY KEY,
---    latitude FLOAT NOT NULL,
---    longitude FLOAT NOT NULL,
---    postal_code INT,
---    municipality VARCHAR(100),
---    main_municipality VARCHAR(100),
---    province VARCHAR(100)
---);
+--tCREATE TABLE DimLocation (
+--t   location_key INT PRIMARY KEY,
+--t   latitude FLOAT NOT NULL,
+--t   longitude FLOAT NOT NULL,
+--t   postal_code INT,
+--t   municipality VARCHAR(100),
+--t   main_municipality VARCHAR(100),
+--t   province VARCHAR(100)
+--t);
 
 CREATE TABLE DimTransportMode (
     transport_mode_key INT PRIMARY KEY,
@@ -80,31 +83,30 @@ CREATE TABLE DimWeatherStation (
     FOREIGN KEY (location_key) REFERENCES DimLocation(location_key)
 );
 
-
 CREATE TABLE DimDepartment (
     department_key INT PRIMARY KEY,
     entity VARCHAR(10)
 );
 
 CREATE TABLE DimBlueBikeLocation (
-    blue_bikes_location_key INT PRIMARY KEY,
-    location_key INT NOT NULL,
-    slot_type VARCHAR(50),
-    location_name VARCHAR(50),
-    location_description VARCHAR(200),
-    FOREIGN KEY (location_key) REFERENCES DimLocation(location_key)
-);
-
-CREATE TABLE DimEmployee (
-    employee_key INT PRIMARY KEY,
-    employee_id INT,
-    department_name VARCHAR(100),
-    zipcode INT,
+    id INT PRIMARY KEY,
+    name VARCHAR(50),
     province VARCHAR(100),
-    entity VARCHAR(100),
-    head_campus VARCHAR(50)
+    municipality VARCHAR(100),
+    postal_code INT,
+    latitude FLOAT NOT NULL,
+    longitude FLOAT NOT NULL
 );
 
+--tCREATE TABLE DimEmployee (
+--t   employee_key INT PRIMARY KEY,
+--t   employee_id INT,
+--t   department_name VARCHAR(100),
+--t   zipcode INT,
+--t   province VARCHAR(100),
+--t   entity VARCHAR(100),
+--t   head_campus VARCHAR(50)
+--t);
 
 CREATE TABLE DimCountingPoint (
     counting_point_key INT PRIMARY KEY,
@@ -133,7 +135,6 @@ CREATE TABLE DimTrainstation (
     municipality VARCHAR(100),
     province VARCHAR(100)
 );
-
 
 
 -- Fact tables
@@ -186,24 +187,24 @@ CREATE TABLE FactBlueBikeCounts (
     PRIMARY KEY (blue_bikes_location_key, date_key, time_key),
     FOREIGN KEY (date_key) REFERENCES DimDate(date_key),
     FOREIGN KEY (time_key) REFERENCES DimTime(time_key),
-    FOREIGN KEY (blue_bikes_location_key) REFERENCES DimBlueBikeLocation(blue_bikes_location_key)
+    FOREIGN KEY (blue_bikes_location_key) REFERENCES DimBlueBikeLocation(id)
 );
 
-CREATE TABLE FactBikeKilometersEmployees (
-    employee_key INT NOT NULL,
-    department_key INT NOT NULL,
-    date_key INT NOT NULL,
-    location_key INT NOT NULL,
-    transport_mode_key INT NOT NULL,
-    kilometers FLOAT,
-    total_kilometers FLOAT,
-    PRIMARY KEY (employee_key, date_key),
-    FOREIGN KEY (employee_key) REFERENCES DimEmployee(employee_key),
-    FOREIGN KEY (department_key) REFERENCES DimDepartment(department_key),
-    FOREIGN KEY (date_key) REFERENCES DimDate(date_key),
-    FOREIGN KEY (location_key) REFERENCES DimLocation(location_key),
-    FOREIGN KEY (transport_mode_key) REFERENCES DimTransportMode(transport_mode_key)
-);
+--tCREATE TABLE FactBikeKilometersEmployees (
+--t   employee_key INT NOT NULL,
+--t   department_key INT NOT NULL,
+--t   date_key INT NOT NULL,
+--t   location_key INT NOT NULL,
+--t   transport_mode_key INT NOT NULL,
+--t   kilometers FLOAT,
+--t   total_kilometers FLOAT,
+--t   PRIMARY KEY (employee_key, date_key),
+--t   FOREIGN KEY (employee_key) REFERENCES DimEmployee(employee_key),
+--t   FOREIGN KEY (department_key) REFERENCES DimDepartment(department_key),
+--t   FOREIGN KEY (date_key) REFERENCES DimDate(date_key),
+--t   FOREIGN KEY (location_key) REFERENCES DimLocation(location_key),
+--t   FOREIGN KEY (transport_mode_key) REFERENCES DimTransportMode(transport_mode_key)
+--t);
 
 CREATE TABLE FactCountings (
     counting_point_key INT NOT NULL,
