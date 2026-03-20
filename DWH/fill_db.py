@@ -1861,7 +1861,7 @@ def fill_FactBlueBikeCounts(engine):
         return
 
     # Haal geldige foreign keys op
-    geldige_loc = pd.read_sql("SELECT blue_bikes_location_key FROM DimBlueBikeLocation", engine)
+    geldige_loc = pd.read_sql("SELECT blue_bikes_location_key, id FROM DimBlueBikeLocation", engine)
     geldige_dates = pd.read_sql("SELECT date_key FROM DimDate", engine)
     geldige_times = pd.read_sql("SELECT time_key FROM DimTime", engine)
 
@@ -1885,20 +1885,25 @@ def fill_FactBlueBikeCounts(engine):
 
     df = pd.concat(dfs, ignore_index=True)
 
-    # Filter op geldige foreign keys
-    df = df[df['id'].isin(geldige_loc['blue_bikes_location_key'])]
+    # Filter op geldige id en foreign keys
+    df = df[df['id'].isin(geldige_loc['id'])]
     df = df[df['date_key'].isin(geldige_dates['date_key'])]
     df = df[df['time_key'].isin(geldige_times['time_key'])]
+
+    df = df.merge(
+        geldige_loc[['id', 'blue_bikes_location_key']],
+        on='id',
+        how='left'
+    )
 
     # Bouw de finale dataframe
 
     df_final = pd.DataFrame({
         'date_key': df['date_key'],
         'time_key': df['time_key'],
-        'blue_bikes_location_key': df['id'],
+        'blue_bikes_location_key': df['blue_bikes_location_key'],
         'blue_bikes_available': df['blue_bikes_available'],
-        'e_bikes_available': df['e_bikes_available'],
-        'total_bikes_available': df['total_bikes_available']
+        'bikes_in_use': df['max_capacity'] - df['blue_bikes_available']
     })
 
     # Dedupliceer
@@ -1939,7 +1944,7 @@ def fill_FactBikeKilometersEmployees(engine):
     
     # Begin connection
     with engine.begin() as conn:
-        print("Please wait...")
+        print("Even gedult...")
         for csv_file in csv_files:
             df = pd.read_csv(csv_file, sep=';')
             df.columns = df.columns.str.strip().str.lower().str.replace(' ', '_') # normalize
