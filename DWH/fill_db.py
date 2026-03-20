@@ -628,7 +628,7 @@ def fill_DimBlueBikeLocation(engine):
 
 
 def fill_DimEmployee(engine):
-    """Vul DimEmployee met werknemers uit het mobiliteitsbestand."""
+    """Vul DimEmployees met werknemers uit het mobiliteitsbestand."""
     bestand = "data/fietsvergoedingen_personeel_HOGENT_2024_2025.csv"
     if not os.path.exists(bestand):
         print("Geen werknemersbestand gevonden")
@@ -665,10 +665,10 @@ def fill_DimEmployee(engine):
     print(f"{len(df_emp)} unieke werknemers gevonden")
 
     try:
-        df_emp.to_sql('DimEmployee', engine, if_exists='append', index=False)
-        print(f"Gelukt! {len(df_emp)} werknemers toegevoegd aan DimEmployee")
+        df_emp.to_sql('DimEmployees', engine, if_exists='append', index=False)
+        print(f"Gelukt! {len(df_emp)} werknemers toegevoegd aan DimEmployees")
     except Exception as e:
-        print(f"Fout bij wegschrijven DimEmployee: {e}")
+        print(f"Fout bij wegschrijven DimEmployees: {e}")
 
 
 def fill_DimTrainstation(engine):
@@ -1850,8 +1850,8 @@ def fill_FactBlueBikeCounts(engine):
         print(f"Fout bij wegschrijven FactBlueBikeCounts: {e}")
 
 
-def fill_FactBikeKilometersEmployee(engine):
-    """Vul FactBikeKilometersEmployee met fietskilometers per werknemer."""
+def fill_FactBikeKilometersEmployees(engine):
+    """Vul FactBikeKilometersEmployees met fietskilometers per werknemer."""
 
     csv_files = glob.glob("data/fietsvergoedingen_personeel_HOGENT_*.csv")
     
@@ -1869,7 +1869,7 @@ def fill_FactBikeKilometersEmployee(engine):
     # Dimensie tabellen ophalen
     df_dep = pd.read_sql("SELECT department_key, entity FROM DimDepartment", engine)
     df_loc = pd.read_sql("SELECT location_key, postal_code FROM DimLocation", engine)
-    df_emp = pd.read_sql("SELECT employee_key FROM DimEmployee", engine)
+    df_emp = pd.read_sql("SELECT employee_key FROM DimEmployees", engine)
     df_date = pd.read_sql("SELECT date_key, month_year FROM DimDate", engine)
     df_transport = pd.read_sql("SELECT transport_mode_key, transport_mode_name FROM DimTransportMode", engine)
 
@@ -1948,10 +1948,10 @@ def fill_FactBikeKilometersEmployee(engine):
                 df_final[col] = df_final[col].astype(float)
 
     try:
-        df_final.to_sql('FactBikeKilometersEmployee', engine, if_exists='append', index=False)
-        print(f"Gelukt! {len(df_final)} records toegevoegd aan FactBikeKilometersEmployee")
+        df_final.to_sql('FactBikeKilometersEmployees', engine, if_exists='append', index=False)
+        print(f"Gelukt! {len(df_final)} records toegevoegd aan FactBikeKilometersEmployees")
     except Exception as e:
-        print(f"Fout bij wegschrijven FactBikeKilometersEmployee: {e}")
+        print(f"Fout bij wegschrijven FactBikeKilometersEmployees: {e}")
 
 
 def fill_FactCountings(engine): 
@@ -2168,7 +2168,7 @@ def run_pipeline():
     print("\n--- Stap 7: DimBlueBikeLocation ---")
     fill_DimBlueBikeLocation(engine)
 
-    print("\n--- Stap 8: DimEmployee ---")
+    print("\n--- Stap 8: DimEmployees ---")
     fill_DimEmployee(engine)
 
     print("\n--- Stap 9: DimCountingPoint ---")
@@ -2189,8 +2189,8 @@ def run_pipeline():
     print("\n--- Stap 13: FactBlueBikeCounts ---")
     fill_FactBlueBikeCounts(engine)
 
-    print("\n--- Stap 14: FactBikeKilometersEmployee ---")
-    fill_FactBikeKilometersEmployee(engine)
+    print("\n--- Stap 14: FactBikeKilometersEmployees ---")
+    fill_FactBikeKilometersEmployees(engine)
 
     print("\n--- Stap 15: FactCountings ---")
     fill_FactCountings(engine)

@@ -1217,9 +1217,9 @@ def update_DimEmployee(engine):
 
             conn.execute(
                 text("""
-                    IF NOT EXISTS (SELECT 1 FROM DimEmployee WHERE employee_key = :employee_key)
+                    IF NOT EXISTS (SELECT 1 FROM DimEmployees WHERE employee_key = :employee_key)
                     BEGIN
-                        INSERT INTO DimEmployee (employee_key, entity)
+                        INSERT INTO DimEmployees (employee_key, entity)
                         VALUES (:employee_key, :entity)
                     END
                 """),
@@ -1231,7 +1231,7 @@ def update_FactDepartmentHeadcount(engine):
     pass
 
 # nog aanpassen werkt nog niet krijg leeg tabel
-def update_FactBikeKilometersEmployee(engine):
+def update_FactBikeKilometersEmployees(engine):
     try:
         folder = Path("data-fietsvergoedingen/output_CSV")
 
@@ -1245,7 +1245,7 @@ def update_FactBikeKilometersEmployee(engine):
 
             locations = {
                 row.municipality: row.location_key
-                for row in conn.execute(text("SELECT location_key, municipality FROM DimLocation"))
+                for row in conn.execute(text("SELECT location_key, UPPER(municipality) as municipality FROM DimLocation"))
             }
 
             transport_mode_key = conn.execute(
@@ -1310,32 +1310,35 @@ def update_FactBikeKilometersEmployee(engine):
             print("Total rows:", len(rows_to_insert))
 
             # --- Bulk insert ---
-            conn.execute(
-                text("""
-                    IF NOT EXISTS (
-                        SELECT 1 FROM FactBikeKilometersEmployee 
-                        WHERE employee_key = :employee_key 
-                        AND department_key = :department_key 
-                        AND date_key = :date_key 
-                        AND location_key = :location_key 
-                        AND transport_mode_key = :transport_mode_key
-                    )
-                    BEGIN
-                        INSERT INTO FactBikeKilometersEmployee
-                        (employee_key, department_key, date_key, location_key, transport_mode_key, total_kilometers)
-                        VALUES (
-                            :employee_key,
-                            :department_key,
-                            :date_key,
-                            :location_key,
-                            :transport_mode_key,
-                            :total_kilometers
+            if len(rows_to_insert) > 0:
+                conn.execute(
+                    text("""
+                        IF NOT EXISTS (
+                            SELECT 1 FROM FactBikeKilometersEmployees
+                            WHERE employee_key = :employee_key 
+                            AND department_key = :department_key 
+                            AND date_key = :date_key 
+                            AND location_key = :location_key 
+                            AND transport_mode_key = :transport_mode_key
                         )
-                    END
-                """),
-                rows_to_insert
-            )
-            print("FactBikeKilometersEmployee succesvol opgevuld.")
+                        BEGIN
+                            INSERT INTO FactBikeKilometersEmployees
+                            (employee_key, department_key, date_key, location_key, transport_mode_key, total_kilometers)
+                            VALUES (
+                                :employee_key,
+                                :department_key,
+                                :date_key,
+                                :location_key,
+                                :transport_mode_key,
+                                :total_kilometers
+                            )
+                        END
+                    """),
+                    rows_to_insert
+                )
+                print("FactBikeKilometersEmployees succesvol opgevuld.")
+            else:
+                print("Er is geen nieuwe data om toe te voegen.")
     except Exception as e:
         print(e)
 
@@ -1366,7 +1369,7 @@ def run_incremental_pipeline():
     print("\n--- Stap 5: DimDepartment ---")
     update_DimDepartment(engine)
 
-    print("\n--- Stap 6: DimEmployee ---")
+    print("\n--- Stap 6: DimEmployees ---")
     update_DimEmployee(engine)
 
     print("\n--- Stap 7: DimBlueBikeLocation ---")
@@ -1385,8 +1388,8 @@ def run_incremental_pipeline():
     print("\n--- Stap 11: FactBlueBikeCounts ---")
     update_FactBlueBikeCounts(engine)
 
-    print("\n--- Stap 12: FactBikeKilometersEmployee ---")
-    update_FactBikeKilometersEmployee(engine)
+    print("\n--- Stap 12: FactBikeKilometersEmployees ---")
+    update_FactBikeKilometersEmployees(engine)
 
     print("\n--- Stap 13: FactCountings ---")
     update_FactCountings(engine)

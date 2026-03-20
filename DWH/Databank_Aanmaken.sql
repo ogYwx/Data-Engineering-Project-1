@@ -6,7 +6,7 @@ DROP TABLE IF EXISTS FactDepartmentHeadcount;
 DROP TABLE IF EXISTS FactMeteo;
 
 DROP TABLE IF EXISTS DimCountingPoint;
-DROP TABLE IF EXISTS DimEmployee;
+DROP TABLE IF EXISTS DimEmployees;
 DROP TABLE IF EXISTS DimBlueBikeLocation;
 DROP TABLE IF EXISTS DimDepartment;
 DROP TABLE IF EXISTS DimWeatherStation;
@@ -95,7 +95,7 @@ CREATE TABLE DimBlueBikeLocation (
     FOREIGN KEY (location_key) REFERENCES DimLocation(location_key)
 );
 
-CREATE TABLE DimEmployee (
+CREATE TABLE DimEmployees (
     employee_key INT PRIMARY KEY,
     entity VARCHAR(10),
     head_campus VARCHAR(50)
@@ -119,9 +119,10 @@ CREATE TABLE DimCountingPoint (
 );
 
 CREATE TABLE DimTrainstation (
-    trainstation_key INT PRIMARY KEY,
-    station_id VARCHAR(50),
+    trainstation_key INT IDENTITY(1,1) PRIMARY KEY,
+    trainstation_id VARCHAR(50),
     trainstation_name VARCHAR(100) NOT NULL,
+    zipcode INT,
     latitude FLOAT NOT NULL,
     longitude FLOAT NOT NULL,
     municipality VARCHAR(100),
@@ -191,7 +192,7 @@ CREATE TABLE FactBikeKilometersEmployees (
     transport_mode_key INT NOT NULL,
     total_kilometers FLOAT,
     PRIMARY KEY (employee_key, date_key),
-    FOREIGN KEY (employee_key) REFERENCES DimEmployee(employee_key),
+    FOREIGN KEY (employee_key) REFERENCES DimEmployees(employee_key),
     FOREIGN KEY (department_key) REFERENCES DimDepartment(department_key),
     FOREIGN KEY (date_key) REFERENCES DimDate(date_key),
     FOREIGN KEY (location_key) REFERENCES DimLocation(location_key),
