@@ -97,9 +97,14 @@ CREATE TABLE DimBlueBikeLocation (
 
 CREATE TABLE DimEmployees (
     employee_key INT PRIMARY KEY,
-    entity VARCHAR(10),
+    employee_id INT,
+    department_name VARCHAR(100),
+    zipcode INT,
+    province VARCHAR(100),
+    entity VARCHAR(100),
     head_campus VARCHAR(50)
 );
+
 
 CREATE TABLE DimCountingPoint (
     counting_point_key INT PRIMARY KEY,
