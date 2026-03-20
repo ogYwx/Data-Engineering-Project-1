@@ -629,7 +629,7 @@ def fill_DimBlueBikeLocation(engine):
 
 
 def fill_DimEmployee(engine):
-    """Vul DimEmployees met werknemers uit het mobiliteitsbestand."""
+    """Vul DimEmployee met werknemers uit het mobiliteitsbestand."""
     bestanden = glob.glob("data/fietsvergoedingen_personeel_HOGENT_*.csv")
     if not bestanden:
         print("Geen werknemersbestand gevonden")
@@ -714,12 +714,12 @@ def fill_DimEmployee(engine):
         # Verwijder eerst fact data (FK constraint), dan dimensie
         with engine.begin() as conn:
             conn.execute(text("DELETE FROM FactBikeKilometersEmployees"))
-            conn.execute(text("DELETE FROM DimEmployees"))
+            conn.execute(text("DELETE FROM DimEmployee"))
 
-        df_emp.to_sql("DimEmployees", engine, if_exists="append", index=False)
-        print(f"Gelukt! {len(df_emp)} werknemers toegevoegd aan DimEmployees")
+        df_emp.to_sql("DimEmployee", engine, if_exists="append", index=False)
+        print(f"Gelukt! {len(df_emp)} werknemers toegevoegd aan DimEmployee")
     except Exception as e:
-        print(f"Fout bij wegschrijven DimEmployees: {e}")
+        print(f"Fout bij wegschrijven DimEmployee: {e}")
 
 
 

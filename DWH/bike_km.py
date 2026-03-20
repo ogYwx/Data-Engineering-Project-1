@@ -143,7 +143,7 @@ def fill_FactBikeKilometersEmployees(engine):
                         rows_to_insert
                     )
                 except Exception as e:
-                    pass
+                    print(e)
     print("fill_FactBikeKilometersEmployees() done!")
 
 # --- Run ---
