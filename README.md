@@ -5,7 +5,7 @@
 | Naam            | GitHub username                                       |
 | :-------------- | :---------------------------------------------------- |
 | Oguzcan Celikoz | [OguzcanHogent](https://github.com/OguzcanHogent)     |
-| Joeri Vermeulen | [Joeri-Vermeulen](https://github.com/Joeri-Vemreulen) |
+| Joeri Vermeulen | [Joeri-Vermeulen](https://github.com/Joeri-Vermeulen) |
 | Arthur Billiau  | [Arthurgit4](https://github.com/Arthurgit4)           |
 
 ## Info
