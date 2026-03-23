@@ -208,7 +208,6 @@ def update_DimCountingPoint(engine):
     except Exception as e:
         print(f"  Fout bij wegschrijven DimCountingPoint: {e}")
 
-
 def update_FactCountings(engine):
     """Ik voeg nieuwe telgegevens toe met checks op duplicaten, FK, toekomst en negatieve waarden."""
     bestanden = sorted(glob.glob('data/*telpalen*.csv') + glob.glob('data/data-telpalen/*.csv'))
@@ -319,7 +318,10 @@ def update_FactMobilityStudents(engine):
             return
         bestand = mogelijke[0]
 
-    df = pd.read_csv(bestand, sep=',')
+    try:
+        df = pd.read_csv(bestand, sep=',')
+    except Exception:
+        df = pd.read_csv(bestand, sep=';')
     print(f"  {len(df)} rijen ingelezen uit {os.path.basename(bestand)}")
 
     # Negatieve numerieke waarden filteren
@@ -360,7 +362,6 @@ def update_FactMobilityStudents(engine):
     except Exception as e:
         print(f"  Fout bij wegschrijven {table_name}: {e}")
 
-
 def update_FactStudentTransportMode(engine):
     """Ik voeg nieuwe vervoermiddel data van studenten toe, geen duplicaten en geen negatieve waarden."""
     bestand = "data/vervoermiddel_studenten.csv"
@@ -399,8 +400,6 @@ def update_FactStudentTransportMode(engine):
     except Exception as e:
         print(f"  Fout bij wegschrijven {table_name}: {e}")
 
-# bij nieuwe data of gewijzigde uitstoot: nieuwe rij in DimTransportMode,
-#  oude rij blijft maar wordt afgesloten met end_date en is_current = 0
 def update_DimTransportMode_SCD(engine):
     """Ik pas Slowly Changing Dimension Type 2 toe: oude data blijft, gewijzigde uitstoot krijgt een nieuwe rij."""
     bestand = "data/uitstoot_in_kg_CO2_per_km"
@@ -410,11 +409,7 @@ def update_DimTransportMode_SCD(engine):
 
     df_new = pd.read_csv(bestand, sep=';')
 
-    uitstoot_col = None
-    for col in df_new.columns:
-        if col != 'Transportmiddel':
-            uitstoot_col = col
-            break
+    uitstoot_col = next((c for c in df_new.columns if c != 'Transportmiddel'), None)
 
     if uitstoot_col is None:
         print("  Geen uitstoot-kolom gevonden!")
@@ -445,17 +440,25 @@ def update_DimTransportMode_SCD(engine):
             if 'is_current' not in df_existing.columns:
                 with engine.connect() as conn:
                     try:
-                        conn.execute(text(
-                            "ALTER TABLE DimTransportMode"
-                            "ADD COLUMN effective_date DATE DEFAULT CURRENT_DATE,"
-                            "ADD COLUMN end_date DATE NULL,"
-                            "ADD COLUMN is_current TINYINT(1) DEFAULT 1"
-                        ))
+                        conn.execute(text("""
+                            ALTER TABLE DimTransportMode 
+                            ADD effective_date DATE DEFAULT GETDATE()
+                        """))
+                        conn.execute(text("""
+                            ALTER TABLE DimTransportMode 
+                            ADD end_date DATE NULL
+                        """))
+                        conn.execute(text("""
+                            ALTER TABLE DimTransportMode 
+                            ADD is_current BIT DEFAULT 1
+                        """))
                         conn.commit()
-                        conn.execute(text(
-                            f"UPDATE DimTransportMode SET is_current = 1, "
-                            f"effective_date = '{vandaag}' WHERE is_current IS NULL"
-                        ))
+
+                        conn.execute(text("""
+                            UPDATE DimTransportMode 
+                            SET is_current = 1, effective_date = GETDATE() 
+                            WHERE is_current IS NULL
+                        """))
                         conn.commit()
                         print("  SCD kolommen toegevoegd aan DimTransportMode")
                     except Exception as e2:
@@ -466,7 +469,7 @@ def update_DimTransportMode_SCD(engine):
 
     if df_existing.empty:
         # Eerste keer vullen
-        df_new['transport_mode_key'] = range(1, len(df_new) + 1)
+        #df_new['transport_mode_key'] = range(1, len(df_new) + 1) # Wordt automatisch in de SQL server aangepast
         df_new['effective_date'] = vandaag
         df_new['end_date'] = None
         df_new['is_current'] = True
@@ -477,7 +480,6 @@ def update_DimTransportMode_SCD(engine):
             print(f"  Fout: {e}")
         return
 
-    next_key = get_next_key(engine, 'DimTransportMode', 'transport_mode_key')
     rows_to_close = []
     rows_to_insert = []
 
@@ -490,14 +492,12 @@ def update_DimTransportMode_SCD(engine):
         if match.empty:
             # Nieuw vervoermiddel
             rows_to_insert.append({
-                'transport_mode_key': next_key,
                 'transport_mode_name': name,
                 'emission_of_co2_per_km': new_emission,
                 'effective_date': vandaag,
                 'end_date': None,
                 'is_current': True
             })
-            next_key += 1
             print(f"    NIEUW: {name} (uitstoot: {new_emission})")
         else:
             existing_emission = match.iloc[0]['emission_of_co2_per_km']
@@ -507,14 +507,12 @@ def update_DimTransportMode_SCD(engine):
                 # Uitstoot gewijzigd: sluit oud af, maak nieuw aan
                 rows_to_close.append(int(existing_key))
                 rows_to_insert.append({
-                    'transport_mode_key': next_key,
                     'transport_mode_name': name,
                     'emission_of_co2_per_km': new_emission,
                     'effective_date': vandaag,
                     'end_date': None,
                     'is_current': True
                 })
-                next_key += 1
                 print(f"    GEWIJZIGD: {name} ({existing_emission} -> {new_emission})")
 
     # Sluit oude rijen af
@@ -527,7 +525,7 @@ def update_DimTransportMode_SCD(engine):
                 ), {'end_date': vandaag, 'key': key})
             conn.commit()
             print(f"  {len(rows_to_close)} oude records afgesloten")
-
+    
     # Voeg nieuwe rijen toe
     if rows_to_insert:
         df_insert = pd.DataFrame(rows_to_insert)
@@ -539,13 +537,12 @@ def update_DimTransportMode_SCD(engine):
     else:
         print("  Geen wijzigingen in vervoermiddelen")
 
-
 def update_DimDate(engine):
     try:
         with engine.connect() as conn:
 
             # truncate table and run procedure
-            conn.execute(text("EXEC Populate_DimDate()"))
+            conn.execute(text("EXEC Populate_DimDate"))
             print("DimDate succesvol opgevult")
 
             conn.commit()
@@ -558,7 +555,7 @@ def update_DimTime(engine):
         with engine.connect() as conn:
 
             # truncate table and run procedure
-            conn.execute(text("EXEC Populate_DimTime()"))
+            conn.execute(text("EXEC Populate_DimTime"))
             print("DimTime succesvol opgevult")
 
             conn.commit()
@@ -719,7 +716,6 @@ def update_DimWeatherStation(engine):
         print(f"  Gelukt! {len(df_final)} nieuwe weerstations toegevoegd aan DimWeatherStation")
     except Exception as e:
         print(f"  Fout bij wegschrijven DimWeatherStation: {e}")
-
 
 def update_DimLocation_for_weatherstations(engine, df_nieuwe_locaties):
     """Hulpfunctie om nieuwe locaties voor weerstations toe te voegen aan DimLocation."""
@@ -897,7 +893,6 @@ def update_FactMeteo(engine):
     except Exception as e:
         print(f"  Fout bij wegschrijven FactMeteo: {e}")
 
-# nog aanpassen werkt nog niet krijg leeg tabel
 def update_DimBlueBikeLocation(engine):
     """Voeg nieuwe blue-bike locaties toe uit nieuw CSV bestand, met controle op dubbels."""
     
@@ -907,123 +902,54 @@ def update_DimBlueBikeLocation(engine):
         print("  Geen blue bike CSV bestand gevonden")
         return
 
-    # Gebruik het meest recente bestand
     bestand = max(csv_files, key=os.path.getctime)
-    print(f"  Bestand gevonden: {os.path.basename(bestand)}")
+    print(f"Bestand gevonden: {os.path.basename(bestand)}")
 
-    df_new = pd.read_csv(bestand)
-    print(f"  {len(df_new)} blue bike locaties ingelezen uit CSV")
+    df = pd.read_csv(bestand)
+    print(f"{len(df)} blue bike locaties ingelezen")
 
-    # Haal bestaande blue-bike locaties op
-    try:
-        df_existing = pd.read_sql(
-            "SELECT blue_bikes_location_key, location_key, slot_type, location_name FROM DimBlueBikeLocation", 
-            engine
-        )
-        print(f"  {len(df_existing)} bestaande blue-bike locaties in DWH")
-    except Exception as e:
-        print(f"  Fout bij ophalen bestaande data: {e}")
-        df_existing = pd.DataFrame()
-
-    # Haal bestaande locaties op uit DimLocation
-    try:
-        df_location = pd.read_sql("SELECT location_key, latitude, longitude FROM DimLocation", engine)
-        df_location['lat_round'] = pd.to_numeric(df_location['latitude'], errors='coerce').round(4)
-        df_location['lon_round'] = pd.to_numeric(df_location['longitude'], errors='coerce').round(5)
-        bestaande_loc_coords = set(zip(df_location['lat_round'], df_location['lon_round']))
-    except Exception as e:
-        print(f"  Fout bij ophalen DimLocation: {e}")
-        return
-
-    # Identificeer nieuwe locaties op basis van ID
-    if 'id' in df_new.columns:
-        if not df_existing.empty and 'blue_bikes_location_key' in df_existing.columns:
-            bestaande_ids = set(df_existing['blue_bikes_location_key'].astype(str))
-            df_new['is_nieuw_op_id'] = ~df_new['id'].astype(str).isin(bestaande_ids)
-        else:
-            df_new['is_nieuw_op_id'] = True
-    else:
-        print("  Geen 'id' kolom gevonden in CSV!")
-        return
-
-    # Rond coördinaten af
-    df_new['lat_round'] = pd.to_numeric(df_new['latitude'], errors='coerce').round(4)
-    df_new['lon_round'] = pd.to_numeric(df_new['longitude'], errors='coerce').round(5)
-
-    # Markeer welke locaties al bestaan in DimLocation
-    df_new['locatie_bestaat_al'] = df_new.apply(
-        lambda r: (r['lat_round'], r['lon_round']) in bestaande_loc_coords, axis=1
+    # Haal DimLocation op
+    df_location = pd.read_sql(
+        "SELECT location_key, province, municipality, postal_code, latitude, longitude  FROM DimLocation",
+        engine
     )
 
-    # Alleen nieuwe blue-bike locaties (nieuw ID)
-    df_te_verwerken = df_new[df_new['is_nieuw_op_id']].copy()
-    
-    # Verwijder ook dubbele locaties binnen de nieuwe data zelf
-    df_te_verwerken = df_te_verwerken.drop_duplicates(subset=['lat_round', 'lon_round'])
-    
-    print(f"  {len(df_te_verwerken)} nieuwe blue-bike locaties om toe te voegen")
+    # Rond af voor merge voor beter match met DimLocation
+    df['lat_round'] = pd.to_numeric(df['latitude'], errors='coerce').round(4)
+    df['lon_round'] = pd.to_numeric(df['longitude'], errors='coerce').round(5)
+    df_location['lat_round'] = pd.to_numeric(df_location['latitude'], errors='coerce').round(4)
+    df_location['lon_round'] = pd.to_numeric(df_location['longitude'], errors='coerce').round(5)
 
-    if len(df_te_verwerken) == 0:
-        print("  Geen nieuwe blue-bike locaties om toe te voegen")
-        return
+    df_merged = df.merge(df_location[['location_key', 'province', 'municipality', 'postal_code', 'lat_round', 'lon_round']],
+                         on=['lat_round', 'lon_round'], how='left')
 
-    # Voeg nieuwe locaties toe aan DimLocation
-    df_nieuwe_locaties = df_te_verwerken[['latitude', 'longitude']].copy()
-    df_nieuwe_locaties = df_nieuwe_locaties.rename(columns={
-        'latitude': 'latitude',
-        'longitude': 'longitude'
-    })
-    
-    # Blue-bike locaties hebben geen adresgegevens in de CSV
-    df_nieuwe_locaties['postal_code'] = None
-    df_nieuwe_locaties['municipality'] = None
-    df_nieuwe_locaties['main_municipality'] = None
-    df_nieuwe_locaties['province'] = None
-    
-    # Voeg de nieuwe locaties toe aan DimLocation
-    df_all_loc = update_DimLocation_for_bluebikes(engine, df_nieuwe_locaties)
+    # Verwijder locaties die niet konden gekoppeld worden aan DimLocation 
+    if df_merged['location_key'].isna().any():
+        missing = df_merged['location_key'].isna().sum()
+        print(f"WAARSCHUWING: {missing} blue bike locaties niet gekoppeld aan DimLocation")
+        df_merged = df_merged.dropna(subset=['location_key'])
 
-    # Koppel location_key aan de nieuwe blue-bike locaties
-    df_all_loc['lat_round'] = pd.to_numeric(df_all_loc['latitude'], errors='coerce').round(4)
-    df_all_loc['lon_round'] = pd.to_numeric(df_all_loc['longitude'], errors='coerce').round(5)
-
-    df_te_verwerken = df_te_verwerken.merge(
-        df_all_loc[['location_key', 'lat_round', 'lon_round']],
-        on=['lat_round', 'lon_round'],
-        how='left'
-    )
-
-    # Controleer of alle blue-bike locaties een location_key hebben
-    if df_te_verwerken['location_key'].isna().any():
-        missing = df_te_verwerken['location_key'].isna().sum()
-        print(f"  WAARSCHUWING: {missing} blue-bike locaties konden niet gekoppeld worden aan DimLocation")
-        df_te_verwerken = df_te_verwerken.dropna(subset=['location_key'])
-
-    df_te_verwerken['location_key'] = df_te_verwerken['location_key'].astype(int)
-
-    # Bouw definitieve dataframe voor DimBlueBikeLocation
-    type_col = 'type' if 'type' in df_te_verwerken.columns else None
+    # df_merged['location_key'] = df_merged['location_key'].astype(int) # Wordt niet in DimBlueBikeLocation gestoken
 
     df_final = pd.DataFrame({
-        'blue_bikes_location_key': df_te_verwerken['id'],
-        'location_key': df_te_verwerken['location_key'],
-        'slot_type': df_te_verwerken[type_col] if type_col else 'blue-bike',
-        'location_name': df_te_verwerken['name'] if 'name' in df_te_verwerken.columns else None,
-        'location_description': df_te_verwerken['name'] if 'name' in df_te_verwerken.columns else None
+        # blue_bikes_location_key vult zichzelf automatisch
+        'id': df_merged.get('id'),
+        'name': df_merged.get('name'),
+        'province': df_merged.get('province'),
+        'municipality': df_merged.get('municipality'),
+        'postal_code': df_merged.get('postal_code'),
+        'latitude': df_merged.get('latitude'),
+        'longitude': df_merged.get('longitude'),
     })
 
-    # Dedupliceer op key
-    df_final = df_final.drop_duplicates(subset=['blue_bikes_location_key']).reset_index(drop=True)
+    # Dedupliceer op id, want dat is de primary key in de database en moet uniek zijn zodat we geen errors krijgen bij het wegschrijven naar de database
+    df_final = df_final.drop_duplicates(subset=['id']).reset_index(drop=True)
 
-    print(f"  {len(df_final)} blue-bike locaties klaar om toe te voegen")
-    print(f"  Kolommen: {list(df_final.columns)}")
-
-    # Schrijf weg naar database
     try:
         df_final.to_sql('DimBlueBikeLocation', engine, if_exists='append', index=False)
-        print(f"  Gelukt! {len(df_final)} nieuwe blue-bike locaties toegevoegd aan DimBlueBikeLocation")
+        print(f"Gelukt! {len(df_final)} blue bike locaties toegevoegd aan DimBlueBikeLocation")
     except Exception as e:
-        print(f"  Fout bij wegschrijven DimBlueBikeLocation: {e}")
+        print(f"Fout bij wegschrijven DimBlueBikeLocation: {e}")
 
 
 def update_DimLocation_for_bluebikes(engine, df_nieuwe_locaties):
@@ -1203,17 +1129,22 @@ def update_DimDepartment(engine):
 def update_DimEmployee(engine):
     folder = Path('data-fietsvergoedingen/output_CSV')
     with engine.begin() as conn:
+            rows = []
 
             for path in folder.rglob("*.csv"):
-                df = pd.read_csv(path)
+                try:
+                    df = pd.read_csv(path)
 
-                rows = []
-
-                for _, row in df.iterrows():
-                    rows.append({
-                        "employee_key": int(row["PersoneelsID"]),
-                        "entity": row["Entiteit"]
-                    })
+                    for _, row in df.iterrows():
+                        rows.append({
+                            "employee_key": int(row["PersoneelsID"]),
+                            "entity": row["Entiteit"]
+                        })
+                    
+                except Exception as e:
+                    print(f"Bestand '{path}' bevat foutieve/ongeldige data, of is verkeerd opgesteld")
+            
+            print(f"{len(rows)} werknemers ingelezen")
 
             conn.execute(
                 text("""
@@ -1225,6 +1156,7 @@ def update_DimEmployee(engine):
                 """),
                 rows
             )
+            print("Gelukt!")
 
 # nog aanpassen werkt nog niet krijg leeg tabel
 def update_FactDepartmentHeadcount(engine):
