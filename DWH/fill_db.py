@@ -24,13 +24,13 @@ def fill_DimDate(engine):
         with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
 
             conn.execute(text("DROP PROCEDURE IF EXISTS Populate_DimDate"))
-            print("Procedure Populate_DimDate() succesvol gedropt")
+            print("Procedure Populate_DimDate succesvol gedropt")
 
             with open("DWH/DimDate_Procedure.sql", "r", encoding="utf-8") as file:
                 procedure_sql = file.read()
 
             conn.execute(text(procedure_sql))
-            print("Procedure Populate_DimDate() succesvol aangemaakt")
+            print("Procedure Populate_DimDate succesvol aangemaakt")
 
             conn.execute(text("EXEC Populate_DimDate"))
             print("DimDate succesvol opgevult")
@@ -47,13 +47,13 @@ def fill_DimTime(engine):
         with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
 
             conn.execute(text("DROP PROCEDURE IF EXISTS Populate_DimTime"))
-            print("Procedure Populate_DimTime() succesvol gedropt")
+            print("Procedure Populate_DimTime succesvol gedropt")
 
             with open("DWH/DimTime_Procedure.sql", "r", encoding="utf-8") as file:
                 procedure_sql = file.read()
 
             conn.execute(text(procedure_sql))
-            print("Procedure Populate_DimTime() succesvol aangemaakt")
+            print("Procedure Populate_DimTime succesvol aangemaakt")
 
             conn.execute(text("EXEC Populate_DimTime"))
             print("DimTime succesvol opgevult")
@@ -463,7 +463,7 @@ def fill_DimTransportMode(engine):
     )
 
     # primary key toevoegen als auto-increment 
-    df['transport_mode_key'] = range(1, len(df) + 1)
+    #df['transport_mode_key'] = range(1, len(df) + 1) # wordt automatisch toegekent in de SQL server
 
     try:
         df.to_sql('DimTransportMode', engine, if_exists='append', index=False)
@@ -535,7 +535,7 @@ def fill_DimWeatherStation(engine):
     df_final = df_final.drop_duplicates(subset=['latitude', 'longitude']).reset_index(drop=True)
 
     try:
-        df_final.to_sql('DimWeatherstation', engine, if_exists='append', index=False)
+        df_final.to_sql('DimWeatherStation', engine, if_exists='append', index=False)
         print(f"Gelukt! {len(df_final)} weerstations toegevoegd aan DimWeatherstation")
     except Exception as e:
         print(f"Fout bij wegschrijven DimWeatherstation: {e}")
@@ -605,20 +605,17 @@ def fill_DimBlueBikeLocation(engine):
         print(f"WAARSCHUWING: {missing} blue bike locaties niet gekoppeld aan DimLocation")
         df_merged = df_merged.dropna(subset=['location_key'])
 
-    df_merged['location_key'] = df_merged['location_key'].astype(int)
-
-    # Bepaal slot_type 
-    type_col = 'type' if 'type' in df_merged.columns else None
+    # df_merged['location_key'] = df_merged['location_key'].astype(int) # Wordt niet in DimBlueBikeLocation gestoken
 
     df_final = pd.DataFrame({
-        # gebruik id als primary key voor blue bike locaties, want is uniek 
-        'id': df_merged['id'],
-        'name': df_merged['name'] if 'name' in df_merged.columns else None,
-        'province': df_merged['province'],
-        'municipality': df_merged['municipality'],
-        'postal_code': df_merged['postal_code'],
-        'latitude': df_merged['latitude'],
-        'longitude': df_merged['longitude'],
+        # blue_bikes_location_key vult zichzelf automatisch
+        'id': df_merged.get('id'),
+        'name': df_merged.get('name'),
+        'province': df_merged.get('province'),
+        'municipality': df_merged.get('municipality'),
+        'postal_code': df_merged.get('postal_code'),
+        'latitude': df_merged.get('latitude'),
+        'longitude': df_merged.get('longitude'),
     })
 
     # Dedupliceer op id, want dat is de primary key in de database en moet uniek zijn zodat we geen errors krijgen bij het wegschrijven naar de database
@@ -2223,7 +2220,7 @@ def run_pipeline():
     fill_DimTime(engine)
 
     print("\n--- Stap 3: DimLocation ---")
-    #fill_DimLocation(engine)
+##t    fill_DimLocation(engine)
 
     print("\n--- Stap 4: DimTransportMode ---")
     fill_DimTransportMode(engine)
