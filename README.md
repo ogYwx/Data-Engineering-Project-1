@@ -2,11 +2,11 @@
 
 ## Groepsleden
 
-| Naam            | GitHub username                                           |
-| :-------------- | :-------------------------------------------------------- |
-| Oguzcan Celikoz | [OguzcanHogent](https://github.com/OguzcanHogent)         |
-| Joeri Vermeulen | [Chair-Penetration](https://github.com/Chair-Penetration) |
-| Arthur Billiau  | [Arthurgit4](https://github.com/Arthurgit4)               |
+| Naam            | GitHub username                                       |
+| :-------------- | :---------------------------------------------------- |
+| Oguzcan Celikoz | [OguzcanHogent](https://github.com/OguzcanHogent)     |
+| Joeri Vermeulen | [Joeri-Vermeulen](https://github.com/Joeri-Vemreulen) |
+| Arthur Billiau  | [Arthurgit4](https://github.com/Arthurgit4)           |
 
 ## Info
 
