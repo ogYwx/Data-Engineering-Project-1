@@ -12,7 +12,7 @@ def get_engine():
     return create_engine(data["connection_string"])
 
 
-
+# voorkom duplicates door ze op te halen voor dat je ze toevoegt
 def get_existing_keys(engine, table, key_column):
     """Haal bestaande keys op uit een tabel."""
     try:
@@ -21,7 +21,7 @@ def get_existing_keys(engine, table, key_column):
     except Exception:
         return set()
 
-
+# berekent de volgende vrije key zodat de er geen conflicten zijn
 def get_next_key(engine, table, key_column):
     """Haal de volgende beschikbare key op."""
     try:
@@ -31,11 +31,10 @@ def get_next_key(engine, table, key_column):
         return 1
 
 
-
 def update_DimLocation_for_counting_points(engine, df_telpalen):
-    """Ik voeg nieuwe locaties toe aan DimLocation voor telpalen met een onbekende locatie."""
+    """Voeg nieuwe locaties toe aan DimLocation voor telpalen met een onbekende locatie."""
     df_existing_loc = pd.read_sql("SELECT location_key, latitude, longitude FROM DimLocation", engine)
-    df_existing_loc['lat_round'] = df_existing_loc['latitude'].round(6)
+    df_existing_loc['lat_round'] = df_existing_loc['latitude'].round(6) # round up to 6 decimals 
     df_existing_loc['lon_round'] = df_existing_loc['longitude'].round(6)
 
     df_telpalen['lat_round'] = df_telpalen['latitude'].round(6)

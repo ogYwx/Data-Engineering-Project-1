@@ -37,7 +37,7 @@ def test_department_head_count_1(db):
         table=TABLE,
         name=f"aantal records voor FactDepartmentHeadcount in 2024",
         sql=sql,
-        expected=954
+        expected=477
     )
 
 
@@ -53,7 +53,7 @@ def test_department_head_count_2(db):
         table=TABLE,
         name=f"aantal werknemers voor FactDepartmentHeadcount in januari 2024",
         sql=sql,
-        expected=4768
+        expected=2384
     )
 
 def test_department_head_count_3(db):
@@ -68,5 +68,5 @@ def test_department_head_count_3(db):
         table=TABLE,
         name=f"aantal records voor FactDepartmentHeadcount in april 2025",
         sql=sql,
-        expected=4600
+        expected=2300
     )

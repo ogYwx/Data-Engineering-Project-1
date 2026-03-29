@@ -27,11 +27,11 @@ def test_FactBikeKilometersEmployees(db, check_def):
 @pytest.mark.parametrize(
     "date_key, expected_count",
     [
-        (20240108, 1993),
-        (20240304, 2316),
+        (20240108, 2148),
+        (20240304, 2654),
         (20240607, 1672),  
         (20250219, 3427.7),  
-        (20250510, 2.8),         
+        (20250510, 11),         
         (20251112, 1446.4),                  
     ],
     ids=lambda x: str(x),

@@ -140,6 +140,7 @@ CREATE TABLE DimTrainstation (
 
 -- Fact tables
 
+
 CREATE TABLE FactMeteo (
     DateKey INT NOT NULL,
     date_key INT,
