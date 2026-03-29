@@ -1,5 +1,5 @@
 # --- Imports ---
-import glob
+from pathlib import Path
 import os
 import pandas as pd
 import json             
@@ -42,92 +42,104 @@ def empty_FactBikeKilometersEmployees(engine):
 
 # --- TODO Fill Table ---
 def fill_FactBikeKilometersEmployees(engine):
-    """Vul FactBikeKilometersEmployees met fietskilometers per werknemer."""
+    try:
+        folder = Path("data-fietsvergoedingen/output_CSV")
 
-    csv_files = glob.glob("data/fietsvergoedingen_personeel_HOGENT_*.csv")
-    
-    # Check if list is empty FIRST
-    if not csv_files:
-        print("Geen fietsvergoeding bestand gevonden")
-        return
-    
-    df_dep = pd.read_sql("SELECT department_key, entity FROM DimDepartment", engine)
-    df_transport = pd.read_sql("SELECT transport_mode_key, transport_mode_name FROM DimTransportMode", engine)
-    df_date = pd.read_sql("SELECT DISTINCT month, month_year FROM DimDate", engine)
-    df_loc = pd.read_sql("SELECT location_key, postal_code FROM DimLocation", engine)
+        with engine.begin() as conn:
 
-    # Zoek de fiets transportmodus
-    fiets_key = df_transport[df_transport['transport_mode_name'].str.lower().str.contains('fiets', na=False)]
-    if fiets_key.empty:
-        # Neem de eerste als fallback
-        transport_mode_key = df_transport['transport_mode_key'].iloc[0] if not df_transport.empty else 1 # to be inserted
-        print(f"WAARSCHUWING: Geen 'fiets' transportmodus gevonden, gebruik key={transport_mode_key}")
-    else:
-        transport_mode_key = int(fiets_key['transport_mode_key'].iloc[0]) # to be inserted
-    
-    # Begin connection
-    with engine.begin() as conn:
-        print("Please wait...")
-        for csv_file in csv_files:
-            df = pd.read_csv(csv_file, sep=';')
-            df.columns = df.columns.str.strip().str.lower().str.replace(' ', '_') # normalize
+            # --- Load dimension tables once ---
+            departments = {
+                row.entity: row.department_key
+                for row in conn.execute(text("SELECT department_key, entity FROM DimDepartment"))
+            }
 
-            postcode_col = [c for c in df.columns if 'postcode' in c]
-            if postcode_col:
-                df[postcode_col[0]] = pd.to_numeric(df[postcode_col[0]], errors='coerce')
-                df = df.dropna(subset=[postcode_col[0]])
-                df[postcode_col[0]] = df[postcode_col[0]].astype(int)
-                
-                df_loc_valid = df_loc.dropna(subset=['postal_code']).copy()
-                df_loc_valid['postal_code'] = df_loc_valid['postal_code'].astype(int)
-                
-                df = df.merge(df_loc_valid, how='inner', left_on=postcode_col[0], right_on='postal_code')
+            locations = {
+                row.municipality: row.location_key
+                for row in conn.execute(text("SELECT location_key, UPPER(municipality) as municipality FROM DimLocation"))
+            }
 
-            for _, row in df.iterrows():
+            transport_mode_key = conn.execute(
+                text("""
+                    SELECT TOP 1 transport_mode_key
+                    FROM DimTransportMode
+                    WHERE transport_mode_name = 'Fiets'
+                """)
+            ).scalar()
 
-                employee_key = row["id"] # to be inserted
-                entity = df_dep[df_dep["entity"].str.upper().str.contains(row["entiteit"], na=False)]
-                department_key = int(entity["department_key"].iloc[0]) # to be inserted
-                total_kilometers = float(str(row["totaal_aantal_km"]).replace(',', '.')) # to be inserted
+            rows_to_insert = []
 
-                location_key = row["location_key"] # to be inserted
+            # --- Process CSV files ---
+            for path in folder.rglob("*.csv"):
+                print(f"CSV {path} gevonden.")
 
-                period = row["periode"][0:4] + '20' + row["periode"][4:6]
-                month = str(df_date[df_date["month_year"].str.lower().str.contains(period, na=False)]["month"].iloc[0])
-                if int(month) < 10:
-                    month = '0' + str(month)
+                df = pd.read_csv(path)
 
-                dates_and_kms = []
-                for i in range(1, 32):
-                    key = f'dag_{i}'
-                    km = float(str(row[key]).replace(',', '.'))
-                    if not isnan(km):
-                        if i < 10:
-                            dates_and_kms.append(
-                                (int(period[4:8] + month + '0' + str(i)) , km)
-                            )
-                        else:
-                            dates_and_kms.append(
-                                (int(period[4:8] + month + str(i)) , km)
-                            )
+                total_distance = 0
 
-                rows_to_insert = [] # Done in loop to avoid cache limit
-                for date_and_km in dates_and_kms: # to be inserted
-                    rows_to_insert.append({
-                        "employee_key": employee_key,
-                        "department_key": department_key,
-                        "date_key": date_and_km[0],
-                        "location_key": location_key,
-                        "transport_mode_key": transport_mode_key,
-                        "kilometers": date_and_km[1],
-                        "total_kilometers": total_kilometers
-                    })
-        
-                # --- Bulk Insert ---
-                # Done in loop to avoid rows_to_insert cache limit
-                try:
-                    conn.execute(
-                        text("""
+                for _, row in df.iterrows():
+                    total_distance += int(float(row["Afstand"]))
+
+                for _, row in df.iterrows():
+
+                    employee_key = int(row["PersoneelsID"])
+                    entity = row["Entiteit"]
+                    municipality = row["Vertrekplaats"]
+                    date = row["Datum"]
+                    distance = int(float(row["Afstand"]))
+
+                    date_key = int(pd.to_datetime(date).strftime("%Y%m%d"))
+
+                    department_key = departments.get(entity)
+                    location_key = locations.get(str(municipality).upper())
+
+                    if department_key is None:
+                        print(f"Geen department gevonden voor enteit: '{entity}'")
+
+                    if location_key is None:
+                        print(f"Geen locatie gevonden voor gemeente: '{municipality}'")
+
+                    if all([ # checkt dat geen enkele waarde leeg is
+                        employee_key,
+                        department_key,
+                        date_key,
+                        location_key,
+                        transport_mode_key,
+                        distance,
+                        total_distance
+                    ]):
+                        rows_to_insert.append({
+                            "employee_key": employee_key,
+                            "department_key": department_key,
+                            "date_key": date_key,
+                            "location_key": location_key,
+                            "transport_mode_key": transport_mode_key,
+                            "kilometers": distance,
+                            "total_kilometers": total_distance
+                        })
+                    else:
+                        print(f"employee_key: {employee_key}")
+                        print(f"department_key: {department_key}")
+                        print(f"date_key: {date_key}")
+                        print(f"location_key: {location_key}")
+                        print(f"transport_mode_key: {transport_mode_key}")
+                        print(f"kilometers: {distance}")
+                        print(f"total_kilometers: {total_distance}\n")
+            
+            print("Total rows:", len(rows_to_insert))
+
+            # --- Bulk insert ---
+            if len(rows_to_insert) > 0:
+                conn.execute(
+                    text("""
+                        IF NOT EXISTS (
+                            SELECT 1 FROM FactBikeKilometersEmployees
+                            WHERE employee_key = :employee_key 
+                            AND department_key = :department_key 
+                            AND date_key = :date_key 
+                            AND location_key = :location_key 
+                            AND transport_mode_key = :transport_mode_key
+                        )
+                        BEGIN
                             INSERT INTO FactBikeKilometersEmployees
                             (employee_key, department_key, date_key, location_key, transport_mode_key, kilometers, total_kilometers)
                             VALUES (
@@ -139,12 +151,15 @@ def fill_FactBikeKilometersEmployees(engine):
                                 :kilometers,
                                 :total_kilometers
                             )
-                        """),
-                        rows_to_insert
-                    )
-                except Exception as e:
-                    print(e)
-    print("fill_FactBikeKilometersEmployees() done!")
+                        END
+                    """),
+                    rows_to_insert
+                )
+                print("FactBikeKilometersEmployees succesvol opgevuld.")
+            else:
+                print("Er is geen nieuwe data om toe te voegen.")
+    except Exception as e:
+        print(e)
 
 # --- Run ---
 if __name__ == "__main__":

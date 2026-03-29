@@ -11,7 +11,7 @@ DROP TABLE IF EXISTS DimBlueBikeLocation;
 DROP TABLE IF EXISTS DimDepartment;
 DROP TABLE IF EXISTS DimWeatherStation;
 DROP TABLE IF EXISTS DimTransportMode;
---tDROP TABLE IF EXISTS DimLocation;
+DROP TABLE IF EXISTS DimLocation;
 DROP TABLE IF EXISTS DimTime;
 DROP TABLE IF EXISTS DimDate;
 DROP TABLE IF EXISTS DimTrainstation;
@@ -52,15 +52,15 @@ CREATE TABLE DimTime (
     hour12 INT
 );
 
---tCREATE TABLE DimLocation (
---t   location_key INT PRIMARY KEY,
---t   latitude FLOAT NOT NULL,
---t   longitude FLOAT NOT NULL,
---t   postal_code INT,
---t   municipality VARCHAR(100),
---t   main_municipality VARCHAR(100),
---t   province VARCHAR(100)
---t);
+CREATE TABLE DimLocation (
+   location_key INT PRIMARY KEY,
+   latitude FLOAT NOT NULL,
+   longitude FLOAT NOT NULL,
+   postal_code INT,
+   municipality VARCHAR(100),
+   main_municipality VARCHAR(100),
+   province VARCHAR(100)
+);
 
 CREATE TABLE DimTransportMode (
     transport_mode_key INT IDENTITY(1,1) PRIMARY KEY,
