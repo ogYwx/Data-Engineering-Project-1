@@ -562,7 +562,6 @@ def update_DimTime(engine):
     except Exception as e:
         print(f"Fout bij wegschrijven DimDate: {e}")
 
-# nog aanpassen werkt nog niet krijg leeg tabel
 def update_DimWeatherStation(engine):
     """Voeg nieuwe weerstations toe uit aws_station.csv, met controle op dubbels."""
     
@@ -760,11 +759,9 @@ def update_DimLocation_for_weatherstations(engine, df_nieuwe_locaties):
     df_all_loc = pd.read_sql("SELECT location_key, latitude, longitude FROM DimLocation", engine)
     return df_all_loc
 
-# nog aanpassen werkt nog niet krijg leeg tabel
 def update_FactMeteo(engine):
-    """Voeg nieuwe weerdata toe met controles op dubbels, foreign keys en toekomstige datums."""
     
-    bestand = 'data/aws_1day_nieuw.csv'
+    bestand = 'data/aws_1day.csv'
     if not os.path.exists(bestand):
         print("  Geen nieuwe weerdata CSV bestand gevonden")
         return
@@ -776,23 +773,18 @@ def update_FactMeteo(engine):
     # Verwijder onnodige kolommen
     df_new = df_new.drop(['FID', 'the_geom', 'qc_flags'], axis=1, errors='ignore')
 
-    # Haal bestaande data op om dubbels te voorkomen
-    try:
-        df_bestaand = pd.read_sql("SELECT date_key, WeatherStationKey FROM FactMeteo", engine)
-        print(f"  {len(df_bestaand)} bestaande metingen in DWH")
-    except Exception as e:
-        print(f"  Fout bij ophalen bestaande data: {e}")
-        df_bestaand = pd.DataFrame()
-
     # Haal weerstations op voor foreign key check
     try:
-        df_weerstations = pd.read_sql("SELECT WeatherStationKey, WeatherStationID FROM DimWeatherStation", engine)
+        df_weerstations = pd.read_sql(
+            "SELECT WeatherStationKey, WeatherStationID, Name FROM DimWeatherStation", 
+            engine
+        )
         print(f"  {len(df_weerstations)} weerstations gevonden in DWH")
     except Exception as e:
         print(f"  Fout bij ophalen weerstations: {e}")
         return
 
-    # Haal DimDate en DimTime op voor verdere merges
+    # Haal DimDate en DimTime op
     try:
         df_date = pd.read_sql("SELECT date_key FROM DimDate", engine)
         df_time = pd.read_sql("SELECT time_key FROM DimTime", engine)
@@ -800,95 +792,202 @@ def update_FactMeteo(engine):
         print(f"  Fout bij ophalen DimDate/DimTime: {e}")
         return
 
+    # Controleer op kolom 'code'
+    if "code" not in df_new.columns:
+        print("  Kolom 'code' niet gevonden in CSV!")
+        return
+
     # Voeg WeatherStationKey toe via merge op station code
-    df_new['code'] = df_new['code'].astype(str)
-    df_weerstations['WeatherStationID'] = df_weerstations['WeatherStationID'].astype(str)
+    df_new["code"] = df_new["code"].astype(str)
+    df_weerstations["WeatherStationID"] = df_weerstations["WeatherStationID"].astype(str)
     
-    df_new = df_new.merge(df_weerstations, how='inner', left_on="code", right_on="WeatherStationID")
+    df_new = df_new.merge(
+        df_weerstations,
+        how="inner",
+        left_on="code",
+        right_on="WeatherStationID"
+    )
     print(f"  {len(df_new)} rijen na merge met DimWeatherStation")
 
     if len(df_new) == 0:
         print("  Geen matches met weerstations!")
         return
 
-    # Maak DateKey en TimeKey van timestamp (YYYYMMDD en HHMMSS)
-    df_new['timestamp'] = df_new['timestamp'].astype(str)
-    df_new['DateKey'] = df_new['timestamp'].str[0:4] + df_new['timestamp'].str[5:7] + df_new['timestamp'].str[8:10]
-    df_new['DateKey'] = df_new['DateKey'].astype(int)
-    df_new['TimeKey'] = df_new['timestamp'].str[11:13] + df_new['timestamp'].str[14:16] + df_new['timestamp'].str[17:19]
-    df_new['TimeKey'] = df_new['TimeKey'].astype(int)
+    # Controleer op kolom 'timestamp'
+    if "timestamp" not in df_new.columns:
+        print("  Kolom 'timestamp' niet gevonden in CSV!")
+        return
+
+    # Maak DateKey van timestamp
+    df_new["timestamp"] = df_new["timestamp"].astype(str)
+    df_new["DateKey"] = (
+        df_new["timestamp"].str[0:4] +
+        df_new["timestamp"].str[5:7] +
+        df_new["timestamp"].str[8:10]
+    )
+    df_new["DateKey"] = pd.to_numeric(df_new["DateKey"], errors="coerce")
+    df_new = df_new.dropna(subset=["DateKey"])
+    df_new["DateKey"] = df_new["DateKey"].astype(int)
+
+    heeft_tijd = False
+    try:
+        # Check of er een niet-00:00 tijd in zit
+        df_new["TimeKey_raw"] = (
+            df_new["timestamp"].str[11:13] +
+            df_new["timestamp"].str[14:16] +
+            df_new["timestamp"].str[17:19]
+        )
+        df_new["TimeKey_raw"] = pd.to_numeric(df_new["TimeKey_raw"], errors="coerce")
+        
+        # Kijk of er tijden zijn die niet 0 zijn
+        if df_new["TimeKey_raw"].notna().any() and (df_new["TimeKey_raw"] != 0).any():
+            heeft_tijd = True
+            df_new["TimeKey"] = df_new["TimeKey_raw"]
+            print("  Tijdinformatie gedetecteerd in data")
+        else:
+            print("  Geen bruikbare tijdinformatie (alleen 00:00), gebruik default tijd")
+    except Exception:
+        # Geen tijdinformatie beschikbaar
+        heeft_tijd = False
+        print("  Geen tijdinformatie in timestamp, gebruik default tijd")
 
     # Filter toekomstige datums
     vandaag = int(datetime.datetime.today().strftime('%Y%m%d'))
     voor_filter = len(df_new)
-    df_new = df_new[df_new['DateKey'] <= vandaag]
+    df_new = df_new[df_new["DateKey"] <= vandaag]
     print(f"  {voor_filter - len(df_new)} metingen verwijderd (toekomstige datums)")
 
-    # Merge met DimDate om geldige datums te verzekeren
-    df_new = df_new.merge(df_date, how='inner', left_on=['DateKey'], right_on=['date_key'])
-    print(f"  {len(df_new)} rijen na merge met DimDate")
-
-    # Merge met DimTime om geldige tijden te verzekeren
-    df_new = df_new.merge(df_time, how='inner', left_on=['TimeKey'], right_on=['time_key'])
-    print(f"  {len(df_new)} rijen na merge met DimTime")
+    # Filter op geldige datum
+    df_new = df_new[df_new["DateKey"].isin(df_date["date_key"])]
+    print(f"  {len(df_new)} rijen na filter op geldige datum")
 
     if len(df_new) == 0:
-        print("  Geen matches met DimDate of DimTime!")
+        print("  Geen geldige meteorijen na filter")
         return
 
-    # Verwijder dubbels: zelfde dag en station mag niet twee keer voorkomen
-    if not df_bestaand.empty:
-        bestaande_combinaties = set(zip(df_bestaand['date_key'], df_bestaand['WeatherStationKey']))
+    if heeft_tijd:
+        # Filter op geldige tijd
+        df_new = df_new[df_new["TimeKey"].isin(df_time["time_key"])]
+        print(f"  {len(df_new)} rijen na filter op geldige tijd")
         
-        voor_filter = len(df_new)
-        df_new['combinatie'] = list(zip(df_new['date_key'], df_new['WeatherStationKey']))
-        df_new = df_new[~df_new['combinatie'].isin(bestaande_combinaties)]
-        df_new = df_new.drop('combinatie', axis=1)
-        print(f"  {voor_filter - len(df_new)} dubbele metingen verwijderd")
+        if len(df_new) == 0:
+            print("  Geen geldige meteorijen na tijdfilter")
+            return
+        
+        # Aggregatie naar dag-niveau (als er meerdere metingen per dag zijn)
+        dag_kolommen = ['WeatherStationKey', 'Name', 'DateKey']
+        meet_kolommen = [col for col in df_new.columns if col not in dag_kolommen + ['timestamp', 'code', 'WeatherStationID', 'TimeKey_raw', 'TimeKey']]
+        
+        # Controleer of er meerdere metingen per dag zijn
+        dag_telling = df_new.groupby(dag_kolommen).size()
+        if (dag_telling > 1).any():
+            print("  Meerdere metingen per dag gedetecteerd, aggregeren naar dag-niveau")
+            agg_map = {col: 'first' for col in meet_kolommen if col in df_new.columns}
+            df_new = df_new.groupby(dag_kolommen, as_index=False).agg(agg_map)
+            
+            # Bepaal meest voorkomende TimeKey per station
+            df_time_mode = (
+                df_new.groupby(["WeatherStationKey", "TimeKey"])
+                .size()
+                .reset_index(name="cnt")
+                .sort_values(["WeatherStationKey", "cnt", "TimeKey"], ascending=[True, False, True])
+                .drop_duplicates(subset=["WeatherStationKey"])
+                [["WeatherStationKey", "TimeKey"]]
+                .rename(columns={"TimeKey": "DefaultTimeKey"})
+            )
+            df_new = df_new.merge(df_time_mode, how="left", on="WeatherStationKey")
+            df_new["TimeKey"] = df_new["DefaultTimeKey"].fillna(df_new["TimeKey"])
+            df_new = df_new.drop(columns=["DefaultTimeKey"], errors="ignore")
+    else:
+        # Geen tijdinformatie: gebruik vaste default tijd
+        default_time_key = df_time["time_key"].min() if not df_time.empty else 0
+        df_new["TimeKey"] = default_time_key
+        print(f"  Gebruik vaste TimeKey: {default_time_key}")
+
+    # Haal bestaande data op om dubbels te voorkomen
+    try:
+        df_bestaand = pd.read_sql("SELECT DateKey, WeatherStationKey FROM FactMeteo", engine)
+        print(f"  {len(df_bestaand)} bestaande metingen in DWH")
+        bestaande_combinaties = set(zip(df_bestaand['DateKey'], df_bestaand['WeatherStationKey']))
+    except Exception as e:
+        print(f"  Fout bij ophalen bestaande data: {e}")
+        bestaande_combinaties = set()
+
+    # Verwijder dubbels (bestaande combinaties)
+    voor_filter = len(df_new)
+    df_new['combinatie'] = list(zip(df_new['DateKey'], df_new['WeatherStationKey']))
+    df_new = df_new[~df_new['combinatie'].isin(bestaande_combinaties)]
+    df_new = df_new.drop('combinatie', axis=1)
+    print(f"  {voor_filter - len(df_new)} dubbele metingen verwijderd")
 
     # Verwijder ook dubbels binnen de nieuwe data zelf
     voor_filter = len(df_new)
-    df_new = df_new.drop_duplicates(subset=['date_key', 'WeatherStationKey'])
+    df_new = df_new.drop_duplicates(subset=['DateKey', 'WeatherStationKey'])
     print(f"  {voor_filter - len(df_new)} dubbele metingen binnen nieuwe data verwijderd")
 
     if len(df_new) == 0:
         print("  Geen nieuwe metingen om toe te voegen")
         return
 
-    # Verwijder overbodige kolommen
-    drop_cols = ['Name', 'Point', 'Latitude', 'Longitude', 'Altitude', 
-                 'WeatherStationID', 'timestamp', 'code']
-    df_new = df_new.drop([c for c in drop_cols if c in df_new.columns], axis=1)
-
     # Hernoem meetwaarden naar database kolomnamen
-    df_new = df_new.rename(columns={
-        "precip_quantity": "PrecipQuantity", 
-        "temp_avg": "TempAvg", 
-        "temp_max": "TempMax", 
-        'temp_min': 'TempMin', 
-        'temp_grass_pt100_avg': 'TempGrassPt100Avg', 
-        'temp_soil_avg': 'TempSoilAvg', 
-        'temp_soil_avg_5cm': 'TempSoilAvg5cm', 
-        'temp_soil_avg_10cm': 'TempSoilAvg10cm', 
-        'temp_soil_avg_20cm': 'TempSoilAvg20cm', 
-        'temp_soil_avg_50cm': 'TempSoilAvg50cm', 
-        'wind_speed_10m': 'WindSpeed10m',
-        'wind_speed_avg_30m': 'WindSpeedAvg30m', 
-        'wind_gusts_speed': 'WindGustsSpeed', 
-        'humidity_rel_shelter_avg': 'HumidityRelShelterAvg',
-        'pressure': 'Pressure',
-        'sun_duration': 'SunDuration', 
-        'short_wave_from_sky_avg': 'ShortWaveFromSkyAvg', 
-        'sun_int_avg': 'SunIntAvg'
+    rename_map = {
+        "precip_quantity": "PrecipQuantity",
+        "temp_avg": "TempAvg",
+        "temp_max": "TempMax",
+        "temp_min": "TempMin",
+        "temp_grass_pt100_avg": "TempGrassPt100Avg",
+        "temp_soil_avg": "TempSoilAvg",
+        "temp_soil_avg_5cm": "TempSoilAvg5cm",
+        "temp_soil_avg_10cm": "TempSoilAvg10cm",
+        "temp_soil_avg_20cm": "TempSoilAvg20cm",
+        "temp_soil_avg_50cm": "TempSoilAvg50cm",
+        "wind_speed_10m": "WindSpeed10m",
+        "wind_speed_avg_30m": "WindSpeedAvg30m",
+        "wind_gusts_speed": "WindGustsSpeed",
+        "humidity_rel_shelter_avg": "HumidityRelShelterAvg",
+        "pressure": "Pressure",
+        "sun_duration": "SunDuration",
+        "short_wave_from_sky_avg": "ShortWaveFromSkyAvg",
+        "sun_int_avg": "SunIntAvg"
+    }
+    
+    # Alleen kolommen hernoemen die bestaan
+    for oud, nieuw in rename_map.items():
+        if oud in df_new.columns:
+            df_new = df_new.rename(columns={oud: nieuw})
+
+    # Finale dataframe voor database
+    df_final = pd.DataFrame({
+        "DateKey": df_new["DateKey"].astype(int),
+        "TimeKey": df_new["TimeKey"].astype(int),
+        "WeatherStationKey": df_new["WeatherStationKey"].astype(int),
+        "PrecipQuantity": df_new.get("PrecipQuantity"),
+        "TempAvg": df_new.get("TempAvg"),
+        "TempMax": df_new.get("TempMax"),
+        "TempMin": df_new.get("TempMin"),
+        "TempGrassPt100Avg": df_new.get("TempGrassPt100Avg"),
+        "TempSoilAvg": df_new.get("TempSoilAvg"),
+        "TempSoilAvg5cm": df_new.get("TempSoilAvg5cm"),
+        "TempSoilAvg10cm": df_new.get("TempSoilAvg10cm"),
+        "TempSoilAvg20cm": df_new.get("TempSoilAvg20cm"),
+        "TempSoilAvg50cm": df_new.get("TempSoilAvg50cm"),
+        "WindSpeed10m": df_new.get("WindSpeed10m"),
+        "WindSpeedAvg30m": df_new.get("WindSpeedAvg30m"),
+        "WindGustsSpeed": df_new.get("WindGustsSpeed"),
+        "HumidityRelShelterAvg": df_new.get("HumidityRelShelterAvg"),
+        "Pressure": df_new.get("Pressure"),
+        "SunDuration": df_new.get("SunDuration"),
+        "ShortWaveFromSkyAvg": df_new.get("ShortWaveFromSkyAvg"),
+        "SunIntAvg": df_new.get("SunIntAvg")
     })
 
-    print(f"  Finale kolommen: {list(df_new.columns)}")
-    print(f"  {len(df_new)} metingen klaar om toe te voegen")
+    print(f"  Finale kolommen: {list(df_final.columns)}")
+    print(f"  {len(df_final)} metingen klaar om toe te voegen")
 
     # Schrijf de nieuwe metingen weg naar de database
     try:
-        df_new.to_sql('FactMeteo', engine, if_exists='append', index=False)
-        print(f"  Gelukt! {len(df_new)} nieuwe metingen toegevoegd aan FactMeteo")
+        df_final.to_sql('FactMeteo', engine, if_exists='append', index=False)
+        print(f"  Gelukt! {len(df_final)} nieuwe metingen toegevoegd aan FactMeteo")
     except Exception as e:
         print(f"  Fout bij wegschrijven FactMeteo: {e}")
 
@@ -939,6 +1038,7 @@ def update_DimBlueBikeLocation(engine):
         'postal_code': df_merged.get('postal_code'),
         'latitude': df_merged.get('latitude'),
         'longitude': df_merged.get('longitude'),
+        'max_capacity': df_merged.get('max_capacity')
     })
 
     # Dedupliceer op id, want dat is de primary key in de database en moet uniek zijn zodat we geen errors krijgen bij het wegschrijven naar de database
@@ -949,7 +1049,6 @@ def update_DimBlueBikeLocation(engine):
         print(f"Gelukt! {len(df_final)} blue bike locaties toegevoegd aan DimBlueBikeLocation")
     except Exception as e:
         print(f"Fout bij wegschrijven DimBlueBikeLocation: {e}")
-
 
 def update_DimLocation_for_bluebikes(engine, df_nieuwe_locaties):
     """Hulpfunctie om nieuwe locaties voor blue-bike punten toe te voegen aan DimLocation."""
@@ -995,7 +1094,6 @@ def update_DimLocation_for_bluebikes(engine, df_nieuwe_locaties):
     df_all_loc = pd.read_sql("SELECT location_key, latitude, longitude FROM DimLocation", engine)
     return df_all_loc
 
-# nog aanpassen werkt nog niet krijg leeg tabel
 def update_FactBlueBikeCounts(engine):
     """Voeg nieuwe blue-bike tellingen toe met controles op dubbels, foreign keys en toekomstige datums."""
     
@@ -1110,7 +1208,8 @@ def update_FactBlueBikeCounts(engine):
         'blue_bikes_location_key': df['id'],
         'blue_bikes_available': df['blue_bikes_available'] if 'blue_bikes_available' in df.columns else None,
         'e_bikes_available': df['e_bikes_available'] if 'e_bikes_available' in df.columns else None,
-        'total_bikes_available': df['total_bikes_available'] if 'total_bikes_available' in df.columns else None
+        'total_bikes_available': df['total_bikes_available'] if 'total_bikes_available' in df.columns else None,
+        'bikes_in_use': df['max_capacity'] - df['blue_bikes_available']
     })
 
     # Schrijf weg naar database
@@ -1120,44 +1219,218 @@ def update_FactBlueBikeCounts(engine):
     except Exception as e:
         print(f"  Fout bij wegschrijven FactBlueBikeCounts: {e}")
 
-# nog aanpassen werkt nog niet krijg leeg tabel
-def update_DimDepartment(engine): 
-    pass
-
-# nog aanpassen werkt nog niet krijg leeg tabel
 def update_DimEmployee(engine):
-    folder = Path('data-fietsvergoedingen/output_CSV')
-    with engine.begin() as conn:
-            rows = []
+    
+    bestanden = glob.glob("data/fietsvergoedingen_personeel_HOGENT_*.csv")
+    if not bestanden:
+        print("  Geen werknemersbestand gevonden")
+        return
 
-            for path in folder.rglob("*.csv"):
-                try:
-                    df = pd.read_csv(path)
+    bestand = max(bestanden, key=os.path.getctime)
+    print(f"  Bestand gevonden: {os.path.basename(bestand)}")
 
-                    for _, row in df.iterrows():
-                        rows.append({
-                            "employee_id": int(row["PersoneelsID"]),
-                            "entity": row["Entiteit"]
-                        })
-                    
-                except Exception as e:
-                    print(f"Bestand '{path}' bevat foutieve/ongeldige data, of is verkeerd opgesteld")
+    df_new = pd.read_csv(bestand, sep=";")
+    print(f"  {len(df_new)} rijen ingelezen uit CSV")
+
+    if "ID" not in df_new.columns:
+        print("  Kolom 'ID' niet gevonden in CSV!")
+        return
+
+    # Zoek de postcode kolom
+    zip_col = None
+    for c in df_new.columns:
+        if "postcode" in c.lower():
+            zip_col = c
+            break
+
+    if zip_col is None:
+        print("  Geen postcode kolom gevonden in CSV!")
+        return
+
+    def province_from_postal_code(pc):
+        try:
+            pc = int(pc)
+        except Exception:
+            return None
+        if 1000 <= pc <= 1299: return "Brussel"
+        if 1300 <= pc <= 1499: return "Waals-Brabant"
+        if 1500 <= pc <= 1999: return "Vlaams-Brabant"
+        if 2000 <= pc <= 2999: return "Antwerpen"
+        if 3000 <= pc <= 3499: return "Vlaams-Brabant"
+        if 3500 <= pc <= 3999: return "Limburg"
+        if 4000 <= pc <= 4999: return "Luik"
+        if 5000 <= pc <= 5999: return "Namen"
+        if 6000 <= pc <= 6599: return "Henegouwen"
+        if 6600 <= pc <= 6999: return "Luxemburg"
+        if 7000 <= pc <= 7999: return "Henegouwen"
+        if 8000 <= pc <= 8999: return "West-Vlaanderen"
+        if 9000 <= pc <= 9999: return "Oost-Vlaanderen"
+        return None
+
+    # Bereid de nieuwe data voor
+    df_new_clean = pd.DataFrame({
+        "employee_id": pd.to_numeric(df_new["ID"], errors="coerce"),  # ← employee_id, niet employee_key!
+        "entity": df_new["Entiteit"] if "Entiteit" in df_new.columns else None,
+        "head_campus": df_new["Hoofdcampus"] if "Hoofdcampus" in df_new.columns else None,
+        "zipcode": pd.to_numeric(df_new[zip_col], errors="coerce"),
+    })
+
+    df_new_clean["department_name"] = df_new_clean["entity"]
+    df_new_clean["province"] = df_new_clean["zipcode"].apply(province_from_postal_code)
+
+    # Drop rijen zonder geldige employee_id
+    df_new_clean = df_new_clean.dropna(subset=["employee_id"])
+    df_new_clean["employee_id"] = df_new_clean["employee_id"].astype(int)
+    df_new_clean = df_new_clean[df_new_clean["employee_id"] > 0]
+
+    # Limiteer tekstlengtes
+    df_new_clean["entity"] = df_new_clean["entity"].astype(str).str[:100]
+    df_new_clean["head_campus"] = df_new_clean["head_campus"].astype(str).str[:50]
+    df_new_clean["department_name"] = df_new_clean["department_name"].astype(str).str[:100]
+
+    # Verwijder duplicaten binnen de nieuwe data (op employee_id)
+    df_new_clean = df_new_clean.drop_duplicates(subset=["employee_id"]).reset_index(drop=True)
+    print(f"  {len(df_new_clean)} unieke werknemers in nieuwe CSV")
+
+    # ===== STAP 1: SCD kolommen toevoegen als ze ontbreken =====
+    try:
+        check_cols = pd.read_sql(
+            "SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'DimEmployee'",
+            engine
+        )
+        bestaande_kolommen = set(check_cols['COLUMN_NAME'].values)
+        
+        heeft_scd = 'is_current' in bestaande_kolommen
+        
+        if not heeft_scd:
+            print("  SCD kolommen ontbreken, voeg ze toe...")
+            with engine.begin() as conn:
+                conn.execute(text("""
+                    ALTER TABLE DimEmployee
+                    ADD effective_date DATE DEFAULT GETDATE(),
+                        end_date DATE NULL,
+                        is_current TINYINT DEFAULT 1
+                """))
+                print("  SCD kolommen toegevoegd aan DimEmployee")
+                
+            # Update bestaande records
+            vandaag = datetime.date.today()
+            with engine.begin() as conn:
+                conn.execute(text("""
+                    UPDATE DimEmployee 
+                    SET is_current = 1, effective_date = :vandaag 
+                    WHERE is_current IS NULL
+                """), {'vandaag': vandaag})
+                print(f"  Bestaande records geüpdatet met is_current = 1")
+        
+        # Haal actieve records op (op basis van employee_id!)
+        df_existing = pd.read_sql(
+            "SELECT employee_id, entity, head_campus, zipcode, province, department_name, "
+            "is_current, effective_date FROM DimEmployee WHERE is_current = 1",
+            engine
+        )
+        print(f"  {len(df_existing)} actieve werknemers in DWH")
+        
+    except Exception as e:
+        print(f"  Fout bij SCD kolommen: {e}")
+        df_existing = pd.DataFrame()
+
+    vandaag = datetime.date.today()
+
+    # Als er nog geen actieve data is, gewoon alles toevoegen
+    if df_existing.empty and len(df_new_clean) > 0:
+        df_new_clean['effective_date'] = vandaag
+        df_new_clean['end_date'] = None
+        df_new_clean['is_current'] = 1
+        
+        # employee_key wordt NIET meestuurd
+        try:
+            df_new_clean.to_sql('DimEmployee', engine, if_exists='append', index=False)
+            print(f"  Gelukt! {len(df_new_clean)} werknemers toegevoegd")
+        except Exception as e:
+            print(f"  Fout bij wegschrijven: {e}")
+        return
+
+    if df_existing.empty:
+        print("  Geen actieve werknemers gevonden in DWH")
+        return
+
+    rows_to_close = []
+    rows_to_insert = []
+
+    for _, new_row in df_new_clean.iterrows():
+        emp_id = new_row['employee_id']
+        
+        # Zoek bestaande actieve record voor deze employee_id
+        match = df_existing[df_existing['employee_id'] == emp_id]
+        
+        if match.empty:
+            # Nieuwe werknemer
+            rows_to_insert.append({
+                'employee_id': emp_id,
+                'entity': new_row['entity'],
+                'head_campus': new_row['head_campus'],
+                'zipcode': new_row['zipcode'],
+                'province': new_row['province'],
+                'department_name': new_row['department_name'],
+                'effective_date': vandaag,
+                'end_date': None,
+                'is_current': 1
+            })
+            print(f"    NIEUW: werknemer {emp_id}")
+        else:
+            # Bestaande werknemer: check op wijzigingen
+            existing = match.iloc[0]
             
-            print(f"{len(rows)} werknemers ingelezen")
+            wijzigingen = []
+            if existing['entity'] != new_row['entity']:
+                wijzigingen.append(f"entity: {existing['entity']} -> {new_row['entity']}")
+            if existing['head_campus'] != new_row['head_campus']:
+                wijzigingen.append(f"campus: {existing['head_campus']} -> {new_row['head_campus']}")
+            if existing['zipcode'] != new_row['zipcode']:
+                wijzigingen.append(f"postcode: {existing['zipcode']} -> {new_row['zipcode']}")
+            if existing['province'] != new_row['province']:
+                wijzigingen.append(f"provincie: {existing['province']} -> {new_row['province']}")
+            
+            if wijzigingen:
+                # Wijziging: sluit oud af, maak nieuw aan
+                rows_to_close.append(int(existing['employee_id']))  # Op employee_id, niet key!
+                rows_to_insert.append({
+                    'employee_id': emp_id,  # Zelfde employee_id behouden
+                    'entity': new_row['entity'],
+                    'head_campus': new_row['head_campus'],
+                    'zipcode': new_row['zipcode'],
+                    'province': new_row['province'],
+                    'department_name': new_row['department_name'],
+                    'effective_date': vandaag,
+                    'end_date': None,
+                    'is_current': 1
+                })
+                print(f"    GEWIJZIGD: werknemer {emp_id} ({', '.join(wijzigingen)})")
 
-            conn.execute(
-                text("""
-                    IF NOT EXISTS (SELECT 1 FROM DimEmployee WHERE employee_id = :employee_id)
-                    BEGIN
-                        INSERT INTO DimEmployee (employee_id, entity)
-                        VALUES (:employee_id, :entity)
-                    END
-                """),
-                rows
-            )
-            print("Gelukt!")
+    # Sluit oude records af (op employee_id)
+    if rows_to_close:
+        with engine.begin() as conn:
+            for emp_id in rows_to_close:
+                conn.execute(text("""
+                    UPDATE DimEmployee 
+                    SET is_current = 0, end_date = :end_date 
+                    WHERE employee_id = :emp_id AND is_current = 1
+                """), {'end_date': vandaag, 'emp_id': emp_id})
+            conn.commit()
+            print(f"  {len(rows_to_close)} oude werknemers records afgesloten")
 
-# nog aanpassen werkt nog niet krijg leeg tabel
+    # Voeg nieuwe records toe (zonder employee_key!)
+    if rows_to_insert:
+        df_insert = pd.DataFrame(rows_to_insert)
+        try:
+            df_insert.to_sql('DimEmployee', engine, if_exists='append', index=False)
+            print(f"  Gelukt! {len(df_insert)} nieuwe/gewijzigde werknemers toegevoegd")
+        except Exception as e:
+            print(f"  Fout bij toevoegen: {e}")
+    else:
+        print("  Geen wijzigingen in werknemersgegevens")
+        
 def update_FactDepartmentHeadcount(engine):
     """Vul FactDepartmentHeadcount met headcount per department per maand."""
     mogelijke_bestanden = glob.glob("data/*Aantallen_per_Entiteit*")
@@ -1391,38 +1664,35 @@ def run_incremental_pipeline():
     print("\n--- Stap 4: DimWeatherStation ---")
     update_DimWeatherStation(engine)
 
-    print("\n--- Stap 5: DimDepartment ---")
-    update_DimDepartment(engine)
-
-    print("\n--- Stap 6: DimEmployee ---")
+    print("\n--- Stap 5: DimEmployee ---")
     update_DimEmployee(engine)
 
-    print("\n--- Stap 7: DimBlueBikeLocation ---")
+    print("\n--- Stap 6: DimBlueBikeLocation ---")
     update_DimBlueBikeLocation(engine)
 
-    print("\n--- Stap 8: DimCountingPoint (+ DimLocation) ---")
+    print("\n--- Stap 7: DimCountingPoint (+ DimLocation) ---")
     update_DimCountingPoint(engine)
 
     # Stap 2: Feit tabellen
-    print("\n--- Stap 9: FactMeteo ---")
+    print("\n--- Stap 8: FactMeteo ---")
     update_FactMeteo(engine)
 
-    print("\n--- Stap 10: FactDepartmentHeadcount ---")
+    print("\n--- Stap 9: FactDepartmentHeadcount ---")
     update_FactDepartmentHeadcount(engine)
 
-    print("\n--- Stap 11: FactBlueBikeCounts ---")
+    print("\n--- Stap 10: FactBlueBikeCounts ---")
     update_FactBlueBikeCounts(engine)
 
-    print("\n--- Stap 12: FactBikeKilometersEmployees ---")
+    print("\n--- Stap 11: FactBikeKilometersEmployees ---")
     update_FactBikeKilometersEmployees(engine)
 
-    print("\n--- Stap 13: FactCountings ---")
+    print("\n--- Stap 12: FactCountings ---")
     update_FactCountings(engine)
 
-    print("\n--- Stap 14: FactMobilityStudents ---")
+    print("\n--- Stap 13: FactMobilityStudents ---")
     update_FactMobilityStudents(engine)
 
-    print("\n--- Stap 15: FactStudentTransportMode ---")
+    print("\n--- Stap 14: FactStudentTransportMode ---")
     update_FactStudentTransportMode(engine)
 
     print("\n" + "=" * 60)

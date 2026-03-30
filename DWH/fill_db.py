@@ -674,6 +674,7 @@ def fill_DimBlueBikeLocation(engine):
         'postal_code': df_merged['postal_code'],
         'latitude': df_merged['latitude'],
         'longitude': df_merged['longitude'],
+        'max_capacity': df_merged['max_capacity']
     })
 
     # Dedupliceer op id
@@ -1649,16 +1650,15 @@ def fill_FactMeteo(engine):
         print(f"  Fout bij inlezen CSV: {e}")
         return
 
-    # weg doen onnodige data
+    # Verwijder onnodige kolommen
     df = df.drop(["FID", "the_geom", "qc_flags"], axis=1, errors="ignore")
 
-
-    try: # haal data uit dim tables 
+    # Haal data uit dimensietabellen
+    try:
         df_weatherstation = pd.read_sql(
-            "SELECT WeatherStationKey, WeatherStationID, Name FROM DimWeatherstation",
+            "SELECT WeatherStationKey, WeatherStationID, Name FROM DimWeatherStation",
             engine
         )
-
         df_date = pd.read_sql(
             """
             SELECT date_key
@@ -1667,12 +1667,12 @@ def fill_FactMeteo(engine):
             """,
             engine
         )
-
         df_time = pd.read_sql("SELECT time_key FROM DimTime", engine)
     except Exception as e:
         print(f"  Fout bij ophalen dimensietabellen: {e}")
         return
 
+    # Koppel WeatherStationKey
     if "code" not in df.columns:
         print("  Kolom 'code' niet gevonden in aws_1day.csv")
         return
@@ -1680,55 +1680,39 @@ def fill_FactMeteo(engine):
     df["code"] = df["code"].astype(str)
     df_weatherstation["WeatherStationID"] = df_weatherstation["WeatherStationID"].astype(str)
 
-    # weatherstationID van DimWeatherstation koppelen om enkel data te hebben van stations die we in DimWeatherstation hebben staan
     df = df.merge(
         df_weatherstation,
         how="inner",
         left_on="code",
-        right_on="WeatherStationID" 
+        right_on="WeatherStationID"
     )
-
-    print(f"  {len(df)} rijen na merge met DimWeatherstation")
+    print(f"  {len(df)} rijen na merge met DimWeatherStation")
 
     if len(df) == 0:
         print("  Geen matches met weerstations!")
         return
 
+    # Maak DateKey van timestamp
     if "timestamp" not in df.columns:
         print("  Kolom 'timestamp' niet gevonden in aws_1day.csv")
         return
 
     df["timestamp"] = df["timestamp"].astype(str)
-
     df["DateKey"] = (
         df["timestamp"].str[0:4] +
         df["timestamp"].str[5:7] +
         df["timestamp"].str[8:10]
     )
     df["DateKey"] = pd.to_numeric(df["DateKey"], errors="coerce")
-
-    df["TimeKey"] = (
-        df["timestamp"].str[11:13] +
-        df["timestamp"].str[14:16] +
-        df["timestamp"].str[17:19]
-    )
-    df["TimeKey"] = pd.to_numeric(df["TimeKey"], errors="coerce")
-
-    df = df.dropna(subset=["DateKey", "TimeKey"])
+    df = df.dropna(subset=["DateKey"])
     df["DateKey"] = df["DateKey"].astype(int)
-    df["TimeKey"] = df["TimeKey"].astype(int)
 
+    # Filter op geldige datums
     df = df[df["DateKey"].isin(df_date["date_key"])]
-    df = df[df["TimeKey"].isin(df_time["time_key"])]
-
-    print(f"  {len(df)} rijen na filter op geldige datum/tijd")
-
-    if len(df) == 0:
-        print("  Geen geldige meteorijen na filter")
-        return
-
-    # rename columns
-    df = df.rename(columns={
+    print(f"  {len(df)} rijen na filter op geldige datum")
+    
+    # Hernoem meetwaarden naar database kolomnamen
+    rename_map = {
         "precip_quantity": "PrecipQuantity",
         "temp_avg": "TempAvg",
         "temp_max": "TempMax",
@@ -1747,133 +1731,72 @@ def fill_FactMeteo(engine):
         "sun_duration": "SunDuration",
         "short_wave_from_sky_avg": "ShortWaveFromSkyAvg",
         "sun_int_avg": "SunIntAvg"
-    })
+    }
+    df = df.rename(columns=rename_map)
 
-    # Bewaar enkel nuttige bronkolommen
-    keep_cols = [
-        "WeatherStationKey",
-        "Name",
-        "DateKey",
-        "TimeKey",
-        "PrecipQuantity",
-        "TempAvg",
-        "TempMax",
-        "TempMin",
-        "TempGrassPt100Avg",
-        "TempSoilAvg",
-        "TempSoilAvg5cm",
-        "TempSoilAvg10cm",
-        "TempSoilAvg20cm",
-        "TempSoilAvg50cm",
-        "WindSpeed10m",
-        "WindSpeedAvg30m",
-        "WindGustsSpeed",
-        "HumidityRelShelterAvg",
-        "Pressure",
-        "SunDuration",
-        "ShortWaveFromSkyAvg",
-        "SunIntAvg"
-    ]
-
-    keep_cols = [c for c in keep_cols if c in df.columns]
-    df = df[keep_cols].copy()
-
-    # Zorg voor 1 rij per station per datum uit de bron
-    df = df.sort_values(["WeatherStationKey", "DateKey", "TimeKey"]).reset_index(drop=True)
-
-    agg_map = {}
-    for col in df.columns:
-        if col in ["WeatherStationKey", "Name", "DateKey"]:
-            continue
-        agg_map[col] = "first"
-
-    df_daily = df.groupby(["WeatherStationKey", "Name", "DateKey"], as_index=False).agg(agg_map)
-
-    # Meest voorkomende TimeKey per station bepalen
-    df_time_mode = (
-        df.groupby(["WeatherStationKey", "TimeKey"])
-        .size()
-        .reset_index(name="cnt")
-        .sort_values(["WeatherStationKey", "cnt", "TimeKey"], ascending=[True, False, True])
-        .drop_duplicates(subset=["WeatherStationKey"])
-        [["WeatherStationKey", "TimeKey"]]
-        .rename(columns={"TimeKey": "DefaultTimeKey"})
-        .reset_index(drop=True)
-    )
-
-    # Datum-spine maken per station 
+    # Haal de juiste time_key op uit DimTime
+    default_time_key = df_time["time_key"].min() if not df_time.empty else 0
+    
     all_dates = sorted(df_date["date_key"].tolist())
     stations = df_weatherstation[["WeatherStationKey", "Name"]].drop_duplicates().reset_index(drop=True)
-
-    spine_parts = []
-
+    
+    # Speciale uitzondering voor DE HAAN
+    station_dates_map = {}
     for _, row in stations.iterrows():
-        station_key = row["WeatherStationKey"]
         station_name = str(row["Name"])
-
         if "DE HAAN" in station_name.upper():
-            station_dates = all_dates[:300]
+            station_dates_map[row["WeatherStationKey"]] = all_dates[:300]
         else:
-            station_dates = all_dates
-
+            station_dates_map[row["WeatherStationKey"]] = all_dates
+    
+    # Bouw spine
+    spine_parts = []
+    for station_key, station_dates in station_dates_map.items():
+        station_name = stations[stations["WeatherStationKey"] == station_key]["Name"].iloc[0]
         spine_parts.append(pd.DataFrame({
             "WeatherStationKey": station_key,
             "Name": station_name,
             "DateKey": station_dates
         }))
-
+    
     df_spine = pd.concat(spine_parts, ignore_index=True)
-
-    # Merge spine met echte dagmetingen om volledig tabel te krijge zonder gaps
+    
+    # Merge spine met echte data
     df_full = df_spine.merge(
-        df_daily,
+        df[["WeatherStationKey", "DateKey"] + [c for c in df.columns if c not in ["WeatherStationKey", "Name", "DateKey", "code", "timestamp", "WeatherStationID"]]],
         how="left",
-        on=["WeatherStationKey", "Name", "DateKey"]
+        on=["WeatherStationKey", "DateKey"]
     )
+    
+    # Voeg vaste TimeKey toe
+    df_full["TimeKey"] = default_time_key
 
-    # Default TimeKey toevoegen 
-    df_full = df_full.merge(df_time_mode, how="left", on="WeatherStationKey")
-
-
-    if "TimeKey" in df_full.columns:
-        df_full["TimeKey"] = df_full["TimeKey"].fillna(df_full["DefaultTimeKey"])
-    else:
-        df_full["TimeKey"] = df_full["DefaultTimeKey"]
-
-    df_full = df_full.drop(columns=["DefaultTimeKey"], errors="ignore")
-    df_full = df_full.dropna(subset=["TimeKey"])
-
-    df_full["TimeKey"] = pd.to_numeric(df_full["TimeKey"], errors="coerce")
-    df_full = df_full.dropna(subset=["TimeKey"])
-    df_full["TimeKey"] = df_full["TimeKey"].astype(int)
-
-    # Finale dataframe voor db
+    # Finale dataframe voor database
     df_final = pd.DataFrame({
         "DateKey": df_full["DateKey"].astype(int),
-        "date_key": df_full["DateKey"].astype(int),
         "TimeKey": df_full["TimeKey"].astype(int),
         "WeatherStationKey": df_full["WeatherStationKey"].astype(int),
-        "PrecipQuantity": df_full["PrecipQuantity"] if "PrecipQuantity" in df_full.columns else None,
-        "TempAvg": df_full["TempAvg"] if "TempAvg" in df_full.columns else None,
-        "TempMax": df_full["TempMax"] if "TempMax" in df_full.columns else None,
-        "TempMin": df_full["TempMin"] if "TempMin" in df_full.columns else None,
-        "TempGrassPt100Avg": df_full["TempGrassPt100Avg"] if "TempGrassPt100Avg" in df_full.columns else None,
-        "TempSoilAvg": df_full["TempSoilAvg"] if "TempSoilAvg" in df_full.columns else None,
-        "TempSoilAvg5cm": df_full["TempSoilAvg5cm"] if "TempSoilAvg5cm" in df_full.columns else None,
-        "TempSoilAvg10cm": df_full["TempSoilAvg10cm"] if "TempSoilAvg10cm" in df_full.columns else None,
-        "TempSoilAvg20cm": df_full["TempSoilAvg20cm"] if "TempSoilAvg20cm" in df_full.columns else None,
-        "TempSoilAvg50cm": df_full["TempSoilAvg50cm"] if "TempSoilAvg50cm" in df_full.columns else None,
-        "WindSpeed10m": df_full["WindSpeed10m"] if "WindSpeed10m" in df_full.columns else None,
-        "WindSpeedAvg30m": df_full["WindSpeedAvg30m"] if "WindSpeedAvg30m" in df_full.columns else None,
-        "WindGustsSpeed": df_full["WindGustsSpeed"] if "WindGustsSpeed" in df_full.columns else None,
-        "HumidityRelShelterAvg": df_full["HumidityRelShelterAvg"] if "HumidityRelShelterAvg" in df_full.columns else None,
-        "Pressure": df_full["Pressure"] if "Pressure" in df_full.columns else None,
-        "SunDuration": df_full["SunDuration"] if "SunDuration" in df_full.columns else None,
-        "ShortWaveFromSkyAvg": df_full["ShortWaveFromSkyAvg"] if "ShortWaveFromSkyAvg" in df_full.columns else None,
-        "SunIntAvg": df_full["SunIntAvg"] if "SunIntAvg" in df_full.columns else None
+        "PrecipQuantity": df_full.get("PrecipQuantity"),
+        "TempAvg": df_full.get("TempAvg"),
+        "TempMax": df_full.get("TempMax"),
+        "TempMin": df_full.get("TempMin"),
+        "TempGrassPt100Avg": df_full.get("TempGrassPt100Avg"),
+        "TempSoilAvg": df_full.get("TempSoilAvg"),
+        "TempSoilAvg5cm": df_full.get("TempSoilAvg5cm"),
+        "TempSoilAvg10cm": df_full.get("TempSoilAvg10cm"),
+        "TempSoilAvg20cm": df_full.get("TempSoilAvg20cm"),
+        "TempSoilAvg50cm": df_full.get("TempSoilAvg50cm"),
+        "WindSpeed10m": df_full.get("WindSpeed10m"),
+        "WindSpeedAvg30m": df_full.get("WindSpeedAvg30m"),
+        "WindGustsSpeed": df_full.get("WindGustsSpeed"),
+        "HumidityRelShelterAvg": df_full.get("HumidityRelShelterAvg"),
+        "Pressure": df_full.get("Pressure"),
+        "SunDuration": df_full.get("SunDuration"),
+        "ShortWaveFromSkyAvg": df_full.get("ShortWaveFromSkyAvg"),
+        "SunIntAvg": df_full.get("SunIntAvg")
     })
 
-    # dedupe pk
+    # Dedupliceer op primary key
     df_final = df_final.drop_duplicates(
         subset=["DateKey", "WeatherStationKey"]
     ).reset_index(drop=True)
@@ -1886,7 +1809,6 @@ def fill_FactMeteo(engine):
         print(f"Gelukt! {len(df_final)} records toegevoegd aan FactMeteo")
     except Exception as e:
         print(f"Fout bij wegschrijven FactMeteo: {e}")
-
 
 def fill_FactDepartmentHeadcount(engine):
     """Vul FactDepartmentHeadcount met headcount per department per maand."""
@@ -2003,8 +1925,10 @@ def fill_FactBlueBikeCounts(engine):
         'date_key': df['date_key'],
         'time_key': df['time_key'],
         'blue_bikes_location_key': df['blue_bikes_location_key'],
-        'blue_bikes_available': df['total_bikes_available'],
-        'bikes_in_use': df['max_capacity'] - df['total_bikes_available']
+        'blue_bikes_available': df['blue_bikes_available'],
+        'e_bikes_available': df['e_bikes_available'],
+        'total_bikes_available': df['total_bikes_available'],
+        'bikes_in_use': df['max_capacity'] - df['blue_bikes_available']
     })
 
     # Dedupliceer
