@@ -96,7 +96,8 @@ CREATE TABLE DimBlueBikeLocation (
     municipality VARCHAR(100),
     postal_code INT,
     latitude FLOAT NOT NULL,
-    longitude FLOAT NOT NULL
+    longitude FLOAT NOT NULL,
+    max_capacity INT
 );
 
 CREATE TABLE DimEmployee (
@@ -143,7 +144,6 @@ CREATE TABLE DimTrainstation (
 
 CREATE TABLE FactMeteo (
     DateKey INT NOT NULL,
-    date_key INT,
     TimeKey INT NOT NULL,
     WeatherStationKey INT NOT NULL,
     PrecipQuantity FLOAT,
@@ -184,7 +184,9 @@ CREATE TABLE FactBlueBikeCounts (
     time_key INT NOT NULL,
     blue_bikes_location_key INT NOT NULL,
     blue_bikes_available INT,
-    bikes_in_use INT
+    e_bikes_available INT,
+    total_bikes_available INT,
+    bikes_in_use INT,
     PRIMARY KEY (blue_bikes_location_key, date_key, time_key),
     FOREIGN KEY (date_key) REFERENCES DimDate(date_key),
     FOREIGN KEY (time_key) REFERENCES DimTime(time_key),
