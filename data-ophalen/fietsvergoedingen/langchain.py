@@ -42,7 +42,8 @@ def mail_naar_gestructureerde_csv():
                                 "Gebruik een punt '.' voor kommagetallen.\n" \
                                 f"Als 'Datum' geen geldige/mogelijke datum is, antwoord met 'N'. Het is vandaag {date.today()}, 'Datum' mag niet in de toekomst zijn.\n" \
                                 "'Periode' wordt gerepresenteert in MM/YYYY. Als er een datum is die niet in die periode valt, antwoord met 'N'\n" \
-                                "Als het totaal aantal dagen enkele rit en totaal aantal dagen heen-en-terug NIET overeenkomen met de meegegevende data, antwoord met 'N'"
+                                "Als het totaal aantal dagen enkele rit en totaal aantal dagen heen-en-terug NIET overeenkomen met de meegegevende data, antwoord met 'N'\n" \
+                                "Als je de inhoud niet direct kan structureren of gebruiken om een csv te genereren (of omdat er gewoon te weinig of geen data is), antwoord met 'N'"
                     response = model.invoke(f"{question}\nInhoud:\n{mail['body']}")
 
                     if response.content[0] != 'N': # Mail bevat geldige informatie dat naar een CSV geconverteerd kan worden.

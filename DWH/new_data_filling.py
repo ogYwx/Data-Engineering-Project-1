@@ -1136,7 +1136,7 @@ def update_DimEmployee(engine):
 
                     for _, row in df.iterrows():
                         rows.append({
-                            "employee_key": int(row["PersoneelsID"]),
+                            "employee_id": int(row["PersoneelsID"]),
                             "entity": row["Entiteit"]
                         })
                     
@@ -1147,10 +1147,10 @@ def update_DimEmployee(engine):
 
             conn.execute(
                 text("""
-                    IF NOT EXISTS (SELECT 1 FROM DimEmployee WHERE employee_key = :employee_key)
+                    IF NOT EXISTS (SELECT 1 FROM DimEmployee WHERE employee_id = :employee_id)
                     BEGIN
-                        INSERT INTO DimEmployee (employee_key, entity)
-                        VALUES (:employee_key, :entity)
+                        INSERT INTO DimEmployee (employee_id, entity)
+                        VALUES (:employee_id, :entity)
                     END
                 """),
                 rows
@@ -1267,6 +1267,11 @@ def update_FactBikeKilometersEmployees(engine):
                 """)
             ).scalar()
 
+            employees = {
+                row.employee_id: row.employee_key
+                for row in conn.execute(text("SELECT employee_key, employee_id from DimEmployee"))
+            }
+
             rows_to_insert = []
 
             # --- Process CSV files ---
@@ -1283,7 +1288,7 @@ def update_FactBikeKilometersEmployees(engine):
 
                     for _, row in df.iterrows():
 
-                        employee_key = int(row["PersoneelsID"])
+                        employee_key = employees.get(int(row["PersoneelsID"]))
                         entity = row["Entiteit"]
                         municipality = row["Vertrekplaats"]
                         date = row["Datum"]

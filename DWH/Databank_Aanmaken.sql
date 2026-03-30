@@ -100,7 +100,7 @@ CREATE TABLE DimBlueBikeLocation (
 );
 
 CREATE TABLE DimEmployee (
-   employee_key INT PRIMARY KEY,
+   employee_key INT IDENTITY(1,1) PRIMARY KEY,
    employee_id INT,
    department_name VARCHAR(100),
    zipcode INT,

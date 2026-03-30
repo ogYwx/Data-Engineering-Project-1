@@ -739,7 +739,6 @@ def fill_DimEmployee(engine):
 
     # Bouw de employee tabel
     df_emp = pd.DataFrame({
-        "employee_key": pd.to_numeric(df["ID"], errors="coerce"),
         "employee_id": pd.to_numeric(df["ID"], errors="coerce"),
         "department_name": df["Entiteit"] if "Entiteit" in df.columns else None,
         "zipcode": pd.to_numeric(df[zip_col], errors="coerce"),
@@ -748,8 +747,7 @@ def fill_DimEmployee(engine):
     })
 
     # Drop rijen zonder key of zipcode zorgt dat er geen null values in de db komen 
-    df_emp = df_emp.dropna(subset=["employee_key", "zipcode"])
-    df_emp["employee_key"] = df_emp["employee_key"].astype(int) 
+    df_emp = df_emp.dropna(subset=["employee_id", "zipcode"])
     df_emp["employee_id"] = df_emp["employee_id"].astype(int)
     df_emp["zipcode"] = df_emp["zipcode"].astype(int)
 
@@ -762,13 +760,13 @@ def fill_DimEmployee(engine):
     df_emp["head_campus"] = df_emp["head_campus"].astype(str).str[:50]
 
     # Dedupliceer: 1 rij per werknemer (eerste voorkomen)
-    df_emp = df_emp.drop_duplicates(subset=["employee_key"]).reset_index(drop=True)
-    df_emp = df_emp.dropna(subset=["employee_key"])
-    df_emp = df_emp[df_emp["employee_key"] > 0]
+    df_emp = df_emp.drop_duplicates(subset=["employee_id"]).reset_index(drop=True)
+    df_emp = df_emp.dropna(subset=["employee_id"])
+    df_emp = df_emp[df_emp["employee_id"] > 0]
 
     print(f"{len(df_emp)} unieke werknemers gevonden")
-    print(f"NULL employee_keys: {df_emp['employee_key'].isna().sum()}")
-    print(f"Duplicate employee_keys: {df_emp['employee_key'].duplicated().sum()}")
+    print(f"NULL employee_ids: {df_emp['employee_id'].isna().sum()}")
+    print(f"Duplicate employee_ids: {df_emp['employee_id'].duplicated().sum()}")
 
     try:
         # Verwijder eerst fact data (FK constraint), dan dimensie en voeg nieuwe data toe erna
@@ -2042,7 +2040,7 @@ def fill_FactBikeKilometersEmployees(engine):
             pd.Index(columns)
             .str.strip()
             .str.lower()
-            .str.replace("\ufeff", "", regex=False)
+            .str.replace("\ufeff", "", regex=False) # verwijder Byte Order Marks
             .str.replace(" ", "_", regex=False)
         )
 
@@ -2057,16 +2055,17 @@ def fill_FactBikeKilometersEmployees(engine):
                 last_error = e
         raise last_error
 
-    def to_int_or_none(value):
-        if value is None:
-            return None
-        s = str(value).strip()
-        if s == "" or s.lower() == "nan":
-            return None
-        try:
-            return int(float(s))
-        except Exception:
-            return None
+    # Wordt niet gebruikt
+    #def to_int_or_none(value):
+    #    if value is None:
+    #        return None
+    #    s = str(value).strip()
+    #    if s == "" or s.lower() == "nan":
+    #        return None
+    #    try:
+    #        return int(float(s))
+    #    except Exception:
+    #        return None
 
     def to_float_or_none(value):
         if value is None:
@@ -2196,7 +2195,7 @@ def fill_FactBikeKilometersEmployees(engine):
     # Start
     # =========================
 
-    log("--- Stap 14: FactBikeKilometersEmployees ---")
+    #log("--- Stap 14: FactBikeKilometersEmployees ---")
 
     csv_files = sorted(glob.glob("data/fietsvergoedingen_personeel_HOGENT_*.csv"))
     if not csv_files:
