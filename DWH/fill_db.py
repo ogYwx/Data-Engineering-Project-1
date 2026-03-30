@@ -674,6 +674,7 @@ def fill_DimBlueBikeLocation(engine):
         'postal_code': df_merged['postal_code'],
         'latitude': df_merged['latitude'],
         'longitude': df_merged['longitude'],
+        'max_capacity': df_merged['max_capacity']
     })
 
     # Dedupliceer op id
