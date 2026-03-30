@@ -550,9 +550,9 @@ def fill_DimWeatherStation(engine):
         'WeatherStationKey': df['WeatherStationKey'],
         'WeatherStationID': df['WeatherStationID'],
         'Name': df['Name'],
-        'Point': df['Point'] if 'Point' in df.columns else None,
+        'Point': df['point'] if 'point' in df.columns else None,
         'location_key': df['location_key'],
-        'Altitude': df['Altitude'] if 'Altitude' in df.columns else None,
+        'Altitude': df['altitude'] if 'altitude' in df.columns else None,
         'latitude': df['latitude'],
         'longitude': df['longitude'],
         'province': df['province'],
@@ -2003,8 +2003,8 @@ def fill_FactBlueBikeCounts(engine):
         'date_key': df['date_key'],
         'time_key': df['time_key'],
         'blue_bikes_location_key': df['blue_bikes_location_key'],
-        'blue_bikes_available': df['blue_bikes_available'],
-        'bikes_in_use': df['max_capacity'] - df['blue_bikes_available']
+        'blue_bikes_available': df['total_bikes_available'],
+        'bikes_in_use': df['max_capacity'] - df['total_bikes_available']
     })
 
     # Dedupliceer
