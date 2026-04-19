@@ -15,6 +15,8 @@ from Initial_fill.fill_FactDepartmentHeadcount import fill_FactDepartmentHeadcou
 from Initial_fill.fill_FactBlueBikeCounts import fill_FactBlueBikeCounts
 from Initial_fill.fill_FactBikeKilometersEmployees import fill_FactBikeKilometersEmployees
 from Initial_fill.fill_FactCountings import fill_FactCountings
+from Initial_fill.fill_FactMobiliteitPersoneel import fill_FactMobiliteitPersoneel
+from Initial_fill.fill_FactStudentTransportMode import fill_FactStudentTransportMode
 
 
 def get_engine():
@@ -82,6 +84,13 @@ def run_pipeline():
 
     print("\n--- Stap 15: FactCountings ---")
     fill_FactCountings(engine)
+
+    print("\n--- Stap 16: FactMobilityEmployees ---")
+    fill_FactMobiliteitPersoneel(engine)
+
+    print("\n--- Stap 17: FactStudentMobility ---")
+    fill_FactStudentTransportMode(engine)
+
 
     print("\n" + "=" * 60)
     print("DATA WAREHOUSE VULLEN - VOLTOOID")

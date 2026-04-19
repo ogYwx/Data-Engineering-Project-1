@@ -7,7 +7,7 @@ data_folder = "data"
 os.makedirs(data_folder, exist_ok=True)
 
 timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-csv_path = os.path.join(data_folder, f"bluebike_locations_{timestamp}.csv")
+csv_path = os.path.join(data_folder, f"bluebike_locations_{timestamp}.csv") 
 
 api_url = "https://api.blue-bike.be/v4/location/website"
 

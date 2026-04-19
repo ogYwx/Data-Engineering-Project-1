@@ -4,6 +4,9 @@ DROP TABLE IF EXISTS FactBikeKilometersEmployees;
 DROP TABLE IF EXISTS FactBlueBikeCounts;
 DROP TABLE IF EXISTS FactDepartmentHeadcount;
 DROP TABLE IF EXISTS FactMeteo;
+DROP TABLE IF EXISTS FactMobilityEmployees;
+DROP TABLE IF EXISTS FactStudentMobility;
+
 
 DROP TABLE IF EXISTS DimCountingPoint;
 DROP TABLE IF EXISTS DimEmployee;
@@ -139,6 +142,8 @@ CREATE TABLE DimTrainstation (
 );
 
 
+
+
 -- Fact tables
 
 
@@ -219,3 +224,36 @@ CREATE TABLE FactCountings (
     FOREIGN KEY (counting_point_key) REFERENCES DimCountingPoint(counting_point_key),
     FOREIGN KEY (date_key) REFERENCES DimDate(date_key)
 );
+
+CREATE TABLE FactMobilityEmployees (
+    date_key INT NOT NULL,
+    employee_key INT NOT NULL,
+    transport_mode_key INT NOT NULL,
+    location_key INT,
+    commute_distance_km FLOAT,
+    PRIMARY KEY (date_key, employee_key, transport_mode_key),
+    FOREIGN KEY (date_key) REFERENCES DimDate(date_key),
+    FOREIGN KEY (employee_key) REFERENCES DimEmployee(employee_key),
+    FOREIGN KEY (location_key) REFERENCES DimLocation(location_key),
+    FOREIGN KEY (transport_mode_key) REFERENCES DimTransportMode(transport_mode_key)
+);
+
+CREATE TABLE FactStudentMobility (
+    date_key INT NOT NULL,
+    submission_id INT NOT NULL,              
+    student_email VARCHAR(100) NOT NULL,
+    transport_mode_key INT NOT NULL,
+    location_key INT NULL,
+    commute_distance_km FLOAT NULL,
+    PRIMARY KEY (date_key, submission_id),
+    FOREIGN KEY (date_key) REFERENCES DimDate(date_key),
+    FOREIGN KEY (location_key) REFERENCES DimLocation(location_key),
+    FOREIGN KEY (transport_mode_key) REFERENCES DimTransportMode(transport_mode_key)
+);
+
+
+
+
+
+
+

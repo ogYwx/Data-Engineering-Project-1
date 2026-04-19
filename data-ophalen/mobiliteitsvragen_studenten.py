@@ -1,12 +1,12 @@
 import pandas as pd
 
 # 1. Lees het Excel-bestand in 
-df = pd.read_excel('data/Registratie_vervoermiddel_studenten_DEPI(1-140).xlsx')
+df = pd.read_excel('data/Registratie_vervoermiddel_studenten_DEPI(1-300).xlsx')
 
 # 2. Definieer de exacte kolommen uit de opdracht
 verwachte_kolommen = [
     'ID', 'Start time', 'Completion time', 'Email', 'Name', 
-    'Last modified time', 'Datum (format: YYYYMMDD)', 
+    'Last modified time', 'Column', 
     'Vervoermiddel', 'Aantal km'
 ]
 
