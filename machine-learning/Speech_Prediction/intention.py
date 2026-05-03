@@ -1,5 +1,7 @@
 from speech_to_text import speech_to_text, get_geldige_locaties, tekst_naar_intent, get_engine
 import pandas as pd
+import numpy as np
+import joblib
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.metrics import mean_absolute_error
 
@@ -80,7 +82,221 @@ def voorspel_weer(locatie, dagen, engine):
 
 
 def voorspel_fietsers(locatie, dagen, engine):
-    pass
+    assert 1 <= dagen <= 7, "dagen moet tussen 1 of 7 dagen zitten"
+    model = joblib.load("../telpaal_counts.pkl")
+    
+    def get_telpaal_data() -> pd.DataFrame:
+
+        # haal telpaal data op
+        df_fact_countings = pd.read_sql(
+            f"""
+                SELECT
+                    fc.date_key as date,
+                    dc.counting_point_name,
+                    dc.province,
+                    fc.direction_in_counts,
+                    fc.direction_out_counts,
+                    fc.total_counts as count
+                FROM FactCountings fc
+                Join DimCountingPoint dc on dc.counting_point_key = fc.counting_point_key
+            """,
+            engine
+        )
+
+        # haal weer data op
+        df_weather = pd.read_sql(
+            f"""
+                SELECT
+                    fm.DateKey as date,
+                    dw.province,
+                    fm.PrecipQuantity as precip_quantity,
+                    fm.TempAvg as temp_avg,
+                    fm.TempMax as temp_max,
+                    fm.TempMin as temp_min,
+                    fm.TempGrassPt100Avg as temp_grass_pt_100_avg,
+                    fm.TempSoilAvg as temp_soil_avg,
+                    fm.TempSoilAvg5cm as temp_soil_avg_5_cm,
+                    fm.TempSoilAvg10cm as temp_soil_avg_10_cm,
+                    fm.TempSoilAvg20cm as temp_soil_avg_20_cm,
+                    fm.TempSoilAvg50cm as temp_soil_avg_50_cm,
+                    fm.WindSpeed10m as wind_speed_10_m,
+                    fm.WindSpeedAvg30m as wind_speed_avg_30_m,
+                    fm.WindGustsSpeed as wind_gusts_speed,
+                    fm.HumidityRelShelterAvg as humidity_rel_shelter_avg,
+                    fm.Pressure as pressure,
+                    fm.SunDuration as sun_duration,
+                    fm.ShortWaveFromSkyAvg as short_wave_from_sky_avg,
+                    fm.SunIntAvg as sun_int_avg
+                FROM FactMeteo fm
+                JOIN DimWeatherStation dw on dw.WeatherStationKey = fm.WeatherStationKey
+            """,
+            engine
+        )
+
+        # groepeer weer data op datum en provincie en vind het gemiddelde van de rest
+        df_weather_grouped = (
+            df_weather
+            .groupby(["date", "province"], as_index=False)
+            .mean(numeric_only=True, skipna=True)
+        )
+
+        # zet alle provincie data in kleine letters om zeker te zijn dat de merge werkt
+        df_fact_countings["province"] = df_fact_countings["province"].str.strip().str.lower()
+        df_weather_grouped["province"] = df_weather_grouped["province"].str.strip().str.lower()
+
+        # merge het weer data op de telpalen op datum en provincie
+        df_merged = pd.merge(
+            left=df_fact_countings,
+            right=df_weather_grouped,
+            how="left",
+            on=["date", "province"]
+        ).drop(columns=["wind_speed_avg_30_m"]) # mist meer dan 84% van data
+
+        df_merged = df_merged.sort_values(["counting_point_name", "date"])
+
+        df_merged["lag_1"] = df_merged.groupby("counting_point_name")["count"].shift(1)
+        df_merged["lag_7"] = df_merged.groupby("counting_point_name")["count"].shift(7)
+
+        df_merged["lag_diff"] = df_merged["lag_1"] - df_merged["lag_7"]
+
+        df_merged["rolling_mean_7"] = (
+            df_merged.groupby("counting_point_name")["count"]
+            .shift(1)
+            .rolling(7)
+            .mean()
+        )
+
+        df_merged = df_merged.dropna(subset=["lag_1", "lag_7", "rolling_mean_7"])
+
+        weather_cols = [
+            col for col in df_merged.columns
+            if col not in [
+                "date", "counting_point_name", "province",
+                "count", "direction_in_counts", "direction_out_counts"
+            ]
+        ]
+
+        df_merged = df_merged.sort_values(["date"])
+
+        df_merged[weather_cols] = df_merged[weather_cols].ffill().bfill()
+
+        # drop missende data
+        df_cleaned = df_merged.copy()#.dropna()
+
+        df_cleaned[weather_cols] = df_cleaned[weather_cols].fillna(
+            df_cleaned[weather_cols].median()
+        )
+
+        df_cleaned["date"] = pd.to_datetime(df_cleaned["date"], format="%Y%m%d")
+
+        
+        df_cleaned["day_of_month"] = df_cleaned["date"].dt.day
+        df_cleaned["month"] = df_cleaned["date"].dt.month
+        df_cleaned["year"] = df_cleaned["date"].dt.year
+
+        df_cleaned["day_of_week"] = df_cleaned["date"].dt.dayofweek # weekend vs weekday
+        df_cleaned["is_weekend"] = (df_cleaned["day_of_week"] >= 5).astype(int)
+        df_cleaned["is_summer"] = df_cleaned["month"].isin([6, 7, 8]).astype(int)
+
+        # sorteer op datum
+        df_final = df_cleaned.sort_values(by=["date", "counting_point_name"])
+
+        # --- verifieert of data wel klopt ---
+        data = df_final.copy()
+
+        # Check alleen data waar in en out counts bestaan
+        mask = data["direction_in_counts"].notna() & data["direction_out_counts"].notna()
+
+        data["expected_total"] = (
+            data["direction_in_counts"] +
+            data["direction_out_counts"]
+        )
+
+        df_incorrect = data[mask & (data["count"] != data["expected_total"])]
+
+        if not df_incorrect.empty:
+            print("Er is foutieve data...")
+            print(df_incorrect)
+        else:
+            return data.drop(
+                ["direction_in_counts", "direction_out_counts", "expected_total"],
+                axis=1
+            )
+    
+    df = get_telpaal_data()
+
+    df_loc = df[df["counting_point_name"].str.lower() == locatie.lower()].copy()
+    df_loc = df_loc.sort_values("date")
+
+    weather_cols = [
+        "precip_quantity",
+        "temp_avg",
+        "temp_max",
+        "temp_min",
+        "temp_grass_pt_100_avg",
+        "temp_soil_avg",
+        "temp_soil_avg_5_cm",
+        "temp_soil_avg_10_cm",
+        "temp_soil_avg_20_cm",
+        "temp_soil_avg_50_cm",
+        "wind_speed_10_m",
+        "wind_gusts_speed",
+        "humidity_rel_shelter_avg",
+        "pressure",
+        "sun_duration",
+        "short_wave_from_sky_avg",
+        "sun_int_avg"
+    ]
+    weather_mean = df[weather_cols].mean()
+
+    past = df_loc.copy()
+    predictions = []
+
+    for i in range(dagen):
+        last_row = past.iloc[-1:].copy()
+
+        # Volgende datum
+        next_date = last_row["date"].values[0] + pd.Timedelta(days=1)
+        new_row = last_row.copy()
+        new_row["date"] = next_date
+
+        # Volgend weer
+        new_row.loc[:, weather_cols] = weather_mean.values
+
+        # Nieuwe features
+        new_row["day_of_week"] = pd.to_datetime(next_date).dayofweek
+        new_row["month"] = pd.to_datetime(next_date).month
+        new_row["day_of_month"] = pd.to_datetime(next_date).day
+
+        # Update lag features
+        new_row["lag_1"] = past.iloc[-1]["count"]
+        new_row["lag_7"] = past.iloc[-7]["count"]
+
+        new_row["rolling_mean_7"] = past["count"].tail(7).mean()
+        new_row["lag_diff"] = new_row["lag_1"] - new_row["lag_7"]
+
+        # Model input
+        X_new = new_row.drop(columns=["count", "date"])
+
+        # Predict (log → echt)
+        pred_log = model.predict(X_new)
+        pred = np.expm1(pred_log)[0]
+
+        # Clipping (geen negatieve counts)
+        pred = max(0, pred)
+
+        new_row["count"] = pred
+
+        # Sla de voorspelling op
+        predictions.append({
+            "date": next_date,
+            "predicted_count": pred
+        })
+
+        # Append de voorspelling aan het verleden (past) voor de volgende iteratie
+        past = pd.concat([past, new_row], ignore_index=True)
+
+    return pd.DataFrame(predictions)
 
 def voorspel_bluebikes(locatie, dagen, engine):
     pass
