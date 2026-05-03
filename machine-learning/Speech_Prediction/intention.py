@@ -81,7 +81,7 @@ def voorspel_weer(locatie, dagen, engine):
 
 
 
-def voorspel_fietsers(locatie, dagen, engine):
+def voorspel_fietsers(locatie:str, dagen:int, engine):
     assert 1 <= dagen <= 7, "dagen moet tussen 1 of 7 dagen zitten"
     model = joblib.load("../telpaal_counts.pkl")
     
@@ -120,7 +120,6 @@ def voorspel_fietsers(locatie, dagen, engine):
                     fm.TempSoilAvg20cm as temp_soil_avg_20_cm,
                     fm.TempSoilAvg50cm as temp_soil_avg_50_cm,
                     fm.WindSpeed10m as wind_speed_10_m,
-                    fm.WindSpeedAvg30m as wind_speed_avg_30_m,
                     fm.WindGustsSpeed as wind_gusts_speed,
                     fm.HumidityRelShelterAvg as humidity_rel_shelter_avg,
                     fm.Pressure as pressure,
@@ -150,7 +149,7 @@ def voorspel_fietsers(locatie, dagen, engine):
             right=df_weather_grouped,
             how="left",
             on=["date", "province"]
-        ).drop(columns=["wind_speed_avg_30_m"]) # mist meer dan 84% van data
+        )
 
         df_merged = df_merged.sort_values(["counting_point_name", "date"])
 
