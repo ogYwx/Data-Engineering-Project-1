@@ -22,8 +22,7 @@ def plot_weersvoorspelling(df:pd.DataFrame):
     pass
 
 def plot_fietsers_voorspelling(df:pd.DataFrame):
-    #df["date"] = pd.to_datetime(df["date"]).dt.date
-    st.line_chart(df.set_index("date")[["predicted_count"]])
+    st.line_chart(df.set_index("date")[["predicted_count", "observed_count"]])
 
 def plot_blue_bikes_voorspelling(df:pd.DataFrame):
     pass
@@ -31,11 +30,6 @@ def plot_blue_bikes_voorspelling(df:pd.DataFrame):
 
 # --- STREAMLIT DASHBORD ---
 st.title("Hello World!") # of st.write("# Hello World!")
-
-with st.sidebar:
-    st.header("Ayup!")
-    st.text("This is text", text_alignment="right")
-    st.write("This is write")
 
 st.header("Header with rainbow divider", divider='rainbow')
 
@@ -66,6 +60,6 @@ if "text" in st.session_state:
         if intent["intent"] == "weer": plot_weersvoorspelling(result)
         elif intent["intent"] == "fietsers": plot_fietsers_voorspelling(result)
         elif intent["intent"] == "blue_bikes": plot_blue_bikes_voorspelling(result)
-        else: st.write(f":red[Onbekende intent: *{intent["intent"]}*]")
+        else: st.write(f":red[Onbekende intent: *{intent['intent']}*]")
     else:
         st.write(":red[Vraag niet begrepen, probeer opnieuw.]")

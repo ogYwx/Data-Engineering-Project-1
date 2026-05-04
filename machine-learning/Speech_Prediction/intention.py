@@ -130,7 +130,7 @@ def train_fietsers_model(df):
 def voorspel_fietsers(locatie:str, dagen:int, engine):
     assert 1 <= dagen <= 7, "dagen moet tussen 1 of 7 dagen zitten"
     
-    def get_telpaal_data() -> pd.DataFrame:
+    def get_telpaal_data(location:str) -> pd.DataFrame:
 
         # haal telpaal data op
         df_fact_countings = pd.read_sql(
@@ -143,7 +143,8 @@ def voorspel_fietsers(locatie:str, dagen:int, engine):
                     fc.direction_out_counts,
                     fc.total_counts as count
                 FROM FactCountings fc
-                Join DimCountingPoint dc on dc.counting_point_key = fc.counting_point_key
+                JOIN DimCountingPoint dc on dc.counting_point_key = fc.counting_point_key
+                WHERE dc.counting_point_name = '{location}'
             """,
             engine
         )
@@ -267,11 +268,14 @@ def voorspel_fietsers(locatie:str, dagen:int, engine):
                 axis=1
             )
     
-    df = get_telpaal_data()
+    df = get_telpaal_data(location=locatie)
     model = train_fietsers_model(df)
 
-    df_loc = df[df["counting_point_name"].str.lower() == locatie.lower()].copy()
+    df_loc = df.copy() #df[df["counting_point_name"].str.lower() == locatie.lower()].copy()
     df_loc = df_loc.sort_values("date")
+
+    laatste_n_dagen = df_loc[["date", "count"]].tail(7).copy()
+    laatste_n_dagen.rename(columns={"count": "observed_count"}, inplace=True)
 
     weather_cols = [
         "precip_quantity",
@@ -301,7 +305,7 @@ def voorspel_fietsers(locatie:str, dagen:int, engine):
         last_row = past.iloc[-1:].copy()
 
         # Volgende datum
-        next_date = last_row["date"].values[0] + pd.Timedelta(days=1)
+        next_date = pd.to_datetime(last_row["date"].iloc[0]) + pd.Timedelta(days=1)
         new_row = last_row.copy()
         new_row["date"] = next_date
 
@@ -341,8 +345,15 @@ def voorspel_fietsers(locatie:str, dagen:int, engine):
         # Append de voorspelling aan het verleden (past) voor de volgende iteratie
         past = pd.concat([past, new_row], ignore_index=True)
 
-    df_final = pd.DataFrame(predictions)
+    df_prediction = pd.DataFrame(predictions)
+
+    laatste_n_dagen["predicted_count"] = None
+    df_prediction["observed_count"] = None
+
+    df_final = pd.concat([laatste_n_dagen, df_prediction])
+    df_final = df_final.sort_values("date").reset_index(drop=True)
     df_final["date"] = pd.to_datetime(df_final["date"]).dt.date
+
     return df_final
 
 def voorspel_bluebikes(locatie, dagen, engine):
