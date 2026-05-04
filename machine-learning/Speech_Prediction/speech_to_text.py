@@ -16,11 +16,16 @@ def get_engine():
     return create_engine(data["connection_string"])  
 
 
-def speech_to_text():
+def speech_to_text(audio_file_path:str=None) -> str:
     r = sr.Recognizer()
-    with sr.Microphone() as source:
-        print("Spreek nu:")
-        audio = r.listen(source)
+
+    if audio_file_path is None:
+        with sr.Microphone() as source:
+            print("Spreek nu:")
+            audio = r.listen(source)
+    else:
+        with sr.AudioFile(audio_file_path) as source:
+            audio = r.record(source)
 
     try:
         tekst = r.recognize_google(audio, language="nl-NL")
