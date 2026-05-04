@@ -47,10 +47,16 @@ def get_geldige_locaties(engine):
     """
 
     weer = pd.read_sql_query(query, engine)["Name"].tolist()
+    
+    query_telpaal = """
+        SELECT DISTINCT(counting_point_name)
+        FROM DimCountingPoint
+    """
+    fietsers = pd.read_sql_query(query_telpaal, engine)["counting_point_name"].tolist()
 
     return {
         "weer":       weer,
-        "fietsers":   [], # nog te doen
+        "fietsers":   fietsers,
         "blue_bikes": [], # nog te doen
     }
 

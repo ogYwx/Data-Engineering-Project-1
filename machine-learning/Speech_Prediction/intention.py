@@ -83,7 +83,7 @@ def voorspel_weer(locatie, dagen, engine):
 
 def voorspel_fietsers(locatie:str, dagen:int, engine):
     assert 1 <= dagen <= 7, "dagen moet tussen 1 of 7 dagen zitten"
-    model = joblib.load("../telpaal_counts.pkl")
+    model = joblib.load("machine-learning/telpaal_counts.pkl")
     
     def get_telpaal_data() -> pd.DataFrame:
 
@@ -319,6 +319,7 @@ def voer_voorspelling_uit(intent, engine):
 if __name__ == "__main__":
 
     tekst = speech_to_text()
+    
     if not tekst:
         print("Niet verstaan, stoppen.")
         exit()
