@@ -1,7 +1,11 @@
 from speech_to_text import speech_to_text, get_geldige_locaties, tekst_naar_intent, get_engine
 import pandas as pd
 import numpy as np
-import joblib
+from sklearn.pipeline import Pipeline
+from sklearn.compose import ColumnTransformer
+from sklearn.preprocessing import OrdinalEncoder
+from sklearn.model_selection import train_test_split
+from sklearn.ensemble import HistGradientBoostingRegressor
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.metrics import mean_absolute_error
 
@@ -80,10 +84,51 @@ def voorspel_weer(locatie, dagen, engine):
     return pd.DataFrame(voorspellingen)
 
 
+def train_fietsers_model(df):
+    # Splits data op in features (X) en target (y)
+    X = df.drop(columns=["count", "date"])
+    y = np.log1p(df["count"])
+
+    # Identificieer str kolommen
+    categorical_cols = ["counting_point_name", "province"]
+    numeric_cols = [col for col in X.columns if col not in categorical_cols]
+
+    # Preprocessing
+    preprocessor = ColumnTransformer(
+        transformers=[
+            ("cat", OrdinalEncoder(handle_unknown="use_encoded_value", unknown_value=-1), categorical_cols),
+            ("num", "passthrough", numeric_cols)
+        ]
+    )
+
+    # Splits data op in trein data (80%) en test data (20%)
+    # Shuffle op False gezet om data chronoligisch te houden
+    X_train, X_test, y_train, y_test = train_test_split(X, y, train_size=0.8, test_size=0.2, random_state=42, shuffle=False)
+
+    # maak model aan
+    model = Pipeline(
+        steps=[
+            ("preprocessing", preprocessor),
+            ("regressor", HistGradientBoostingRegressor(
+                    max_iter=300,
+                    learning_rate=0.05,
+                    max_depth=50,
+                    random_state=42
+                )
+            )
+        ]
+    )
+
+    # trein het model
+    model.fit(X_train, y_train)
+
+    #y_pred = model.predict(X_test)
+    #mae = mean_absolute_error(y_test, y_pred)
+
+    return model
 
 def voorspel_fietsers(locatie:str, dagen:int, engine):
     assert 1 <= dagen <= 7, "dagen moet tussen 1 of 7 dagen zitten"
-    model = joblib.load("machine-learning/telpaal_counts.pkl")
     
     def get_telpaal_data() -> pd.DataFrame:
 
@@ -223,6 +268,7 @@ def voorspel_fietsers(locatie:str, dagen:int, engine):
             )
     
     df = get_telpaal_data()
+    model = train_fietsers_model(df)
 
     df_loc = df[df["counting_point_name"].str.lower() == locatie.lower()].copy()
     df_loc = df_loc.sort_values("date")

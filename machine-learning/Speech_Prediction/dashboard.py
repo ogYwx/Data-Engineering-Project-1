@@ -18,9 +18,15 @@ def process_audio():
     text = speech_to_text(tmp_path)
     st.session_state.text = text
 
-def plot_fietser_telpalen(df:pd.DataFrame):
+def plot_weersvoorspelling(df:pd.DataFrame):
+    pass
+
+def plot_fietsers_voorspelling(df:pd.DataFrame):
     #df["date"] = pd.to_datetime(df["date"]).dt.date
-    st.line_chart(result.set_index("date")[["predicted_count"]])
+    st.line_chart(df.set_index("date")[["predicted_count"]])
+
+def plot_blue_bikes_voorspelling(df:pd.DataFrame):
+    pass
 
 
 # --- STREAMLIT DASHBORD ---
@@ -57,9 +63,9 @@ if "text" in st.session_state:
         st.write("Voorspelde DataFrame:\n", result)
 
         # Plot de voorspelde DataFrame
-        if intent["intent"] == "weer": pass
-        elif intent["intent"] == "fietsers": plot_fietser_telpalen(result)
-        elif intent["intent"] == "blue_bikes": pass
+        if intent["intent"] == "weer": plot_weersvoorspelling(result)
+        elif intent["intent"] == "fietsers": plot_fietsers_voorspelling(result)
+        elif intent["intent"] == "blue_bikes": plot_blue_bikes_voorspelling(result)
         else: st.write(f":red[Onbekende intent: *{intent["intent"]}*]")
     else:
         st.write(":red[Vraag niet begrepen, probeer opnieuw.]")
