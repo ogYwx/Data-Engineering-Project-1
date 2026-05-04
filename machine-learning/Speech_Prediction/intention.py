@@ -295,7 +295,9 @@ def voorspel_fietsers(locatie:str, dagen:int, engine):
         # Append de voorspelling aan het verleden (past) voor de volgende iteratie
         past = pd.concat([past, new_row], ignore_index=True)
 
-    return pd.DataFrame(predictions)
+    df_final = pd.DataFrame(predictions)
+    df_final["date"] = pd.to_datetime(df_final["date"]).dt.date
+    return df_final
 
 def voorspel_bluebikes(locatie, dagen, engine):
     pass
@@ -319,7 +321,7 @@ def voer_voorspelling_uit(intent, engine):
 if __name__ == "__main__":
 
     tekst = speech_to_text()
-    
+
     if not tekst:
         print("Niet verstaan, stoppen.")
         exit()

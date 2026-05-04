@@ -18,6 +18,10 @@ def process_audio():
     text = speech_to_text(tmp_path)
     st.session_state.text = text
 
+def plot_fietser_telpalen(df:pd.DataFrame):
+    #df["date"] = pd.to_datetime(df["date"]).dt.date
+    st.line_chart(result.set_index("date")[["predicted_count"]])
+
 
 # --- STREAMLIT DASHBORD ---
 st.title("Hello World!") # of st.write("# Hello World!")
@@ -42,14 +46,20 @@ if "text" in st.session_state:
     st.write(f"Gedetecteerde audio: :blue[{tekst}]")
 
     # Databank connectie vastleggen, geldige locaties ophalen en intentie van het commando vinden
-    engine   = get_engine()
-    locaties = get_geldige_locaties(engine)
-    intent   = tekst_naar_intent(tekst, locaties)
+    engine   = get_engine() # sqlalchemy.Engine
+    locaties = get_geldige_locaties(engine) # dict
+    intent   = tekst_naar_intent(tekst, locaties) # json
     st.write("Gevonden intentie, locatie en aantal dagen:\n", intent)
 
     # Voorspellen aan de hand van de intentie
     if intent["intent"] and intent["locatie"]:
-        result = voer_voorspelling_uit(intent, engine)
+        result = voer_voorspelling_uit(intent, engine) # DataFrame
         st.write("Voorspelde DataFrame:\n", result)
+
+        # Plot de voorspelde DataFrame
+        if intent["intent"] == "weer": pass
+        elif intent["intent"] == "fietsers": plot_fietser_telpalen(result)
+        elif intent["intent"] == "blue_bikes": pass
+        else: st.write(f":red[Onbekende intent: *{intent["intent"]}*]")
     else:
         st.write(":red[Vraag niet begrepen, probeer opnieuw.]")
