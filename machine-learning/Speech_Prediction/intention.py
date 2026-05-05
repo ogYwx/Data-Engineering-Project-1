@@ -31,55 +31,52 @@ def get_weather_data(locatie, engine):
 
 
 def voorspel_weer(locatie, dagen, engine):
-    # data ophalen 
+    # data ophalen
     df = get_weather_data(locatie, engine)
 
-    voorspellingen = []
+    
+    df = df.sort_values("DateKey").reset_index(drop=True)
+    df["TempAvg_vorige_week"] = df["TempAvg"].shift(7)
+    df = df.dropna(subset=["TempAvg"])
+
+    # 80/20 split
+    split    = int(len(df) * 0.8)
+    train_df = df.iloc[:split]
+    test_df  = df.iloc[split:]
+
+    # features en target
+    x_train = train_df[["DayOfYear"]]
+    y_train = train_df["TempAvg"]
+
+    x_test  = test_df[["DayOfYear"]]
+    y_test  = test_df["TempAvg"]
+
+    # model trainen 
+    model = RandomForestRegressor(random_state=42)
+    model.fit(x_train, y_train)
+
+    # MAE berekenen
+    y_pred    = model.predict(x_test)
+    mae_model = mean_absolute_error(y_test, y_pred)
+
+    # toekomst voorspellen voor X dagen
     laatste_datum = df["Datum"].iloc[-1]
+    voorspellingen = []
 
     for dag in range(1, dagen + 1):
-        # Target: temperatuur X dagen in de toekomst
-        df[f"target"] = df["TempAvg"].shift(-dag)
-        df_clean = df.dropna(subset=["target"])
-
-        # Tijdreeks split: eerste 80% train, laatste 20% test
-        split    = int(len(df_clean) * 0.8)
-        train_df = df_clean.iloc[:split]
-        test_df  = df_clean.iloc[split:]
-
-        features = ["DayOfYear", "Month", "Year"]
-
-        x_train = train_df[features]
-        y_train = train_df["target"]
-        x_test  = test_df[features]
-        y_test  = test_df["target"]
-
-        # Model trainen
-        model = RandomForestRegressor(random_state=42)
-        model.fit(x_train, y_train)
-
-        # MAE berekenen
-        y_pred    = model.predict(x_test)
-        mae_model = mean_absolute_error(y_test, y_pred)
-
-        # Voorspelling maken voor de toekomst
         toekomst_datum = laatste_datum + pd.Timedelta(days=dag)
+
         x_future = pd.DataFrame([{
             "DayOfYear": toekomst_datum.dayofyear,
-            "Month":     toekomst_datum.month,
-            "Year":      toekomst_datum.year,
         }])
 
         temp_voorspelling = model.predict(x_future)[0]
 
         voorspellingen.append({
-            "datum":       toekomst_datum.date(),
+            "datum":        toekomst_datum.date(),
             "voorspelling": round(temp_voorspelling, 2),
             "mae":          round(mae_model, 2),
         })
-
-        # Cleanup voor volgende iteratie
-        df.drop(columns=["target"], inplace=True)
 
     return pd.DataFrame(voorspellingen)
 

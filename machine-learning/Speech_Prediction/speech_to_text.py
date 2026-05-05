@@ -91,6 +91,7 @@ REGELS:
 - Geen tijdsaanduiding → dagen = 1
 - Match locaties tegen de lijst, ook bij spelfouten of spraakherkenningsfouten.
 - Verzin NOOIT een locatie die niet in de lijst staat. Bij twijfel: null.
+- GA NOOIT BOVEN DE 7 DAGEN OOKAL WORD ER MEER GEVRAAGD
 - Bij irrelevante vragen: alle velden null.
 """
 
