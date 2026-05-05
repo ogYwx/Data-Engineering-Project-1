@@ -9,7 +9,29 @@ from sklearn.ensemble import HistGradientBoostingRegressor
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.metrics import mean_absolute_error
 
-def get_weather_data(locatie, engine):
+# def get_weather_data(locatie, engine):
+#     query = """
+#         SELECT fm.DateKey, fm.TempAvg 
+#         FROM DimWeatherStation dws 
+#         JOIN FactMeteo fm ON dws.WeatherStationKey = fm.WeatherStationKey 
+#         WHERE dws.Name = ?
+#     """
+#     df = pd.read_sql_query(query, engine, params=[locatie])
+
+#     dt = pd.to_datetime(df["DateKey"], format='%Y%m%d')
+#     df["DayOfYear"] = dt.dt.dayofyear
+#     df["Month"]     = dt.dt.month
+#     df["Year"]      = dt.dt.year
+#     df["Datum"]     = dt
+
+#     df = df.sort_values("DateKey").reset_index(drop=True)
+#     df = df.dropna(subset=["TempAvg"])
+
+#     return df
+
+
+def voorspel_weer(locatie, dagen, engine):
+    # data ophalen
     query = """
         SELECT fm.DateKey, fm.TempAvg 
         FROM DimWeatherStation dws 
@@ -27,14 +49,7 @@ def get_weather_data(locatie, engine):
     df = df.sort_values("DateKey").reset_index(drop=True)
     df = df.dropna(subset=["TempAvg"])
 
-    return df
 
-
-def voorspel_weer(locatie, dagen, engine):
-    # data ophalen
-    df = get_weather_data(locatie, engine)
-
-    
     df = df.sort_values("DateKey").reset_index(drop=True)
     df["TempAvg_vorige_week"] = df["TempAvg"].shift(7)
     df = df.dropna(subset=["TempAvg"])
