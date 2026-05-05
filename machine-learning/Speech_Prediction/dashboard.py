@@ -80,7 +80,8 @@ def plot_fietsers_voorspelling(df: pd.DataFrame):
     fig.update_layout(
         xaxis_title="Datum",
         yaxis_title="Aantal Fietsers",
-        height=400
+        height=400,
+        showlegend=False,
     )
 
     fig.update_xaxes(type="date")
