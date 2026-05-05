@@ -20,7 +20,8 @@ def process_audio():
         tmp.write(audio.read())
         tmp_path = tmp.name
     text = speech_to_text(tmp_path)
-    st.session_state.text = text
+    st.session_state.text = text # transcript wordt opgeslagen is st.session_state.text
+
 
 def plot_weersvoorspelling(df: pd.DataFrame):
 
@@ -45,13 +46,46 @@ def plot_weersvoorspelling(df: pd.DataFrame):
         height=400
     )
 
-    st.plotly_chart(fig, use_container_width=True)
+    st.plotly_chart(fig, width='stretch')
     st.caption(f"Gemiddelde MAE: **{df['mae'].mean():.2f}°C**")
 
 
 
 def plot_fietsers_voorspelling(df: pd.DataFrame):
-    st.line_chart(df.set_index("date")[["predicted_count", "observed_count"]])
+    fig = go.Figure()
+
+    # lege predicted_count in de voorspelde data opgevult met observed_count om visueel de stippellijn te connecteren
+    df.loc[df["predicted_count"].isna(), "predicted_count"] = df["observed_count"].dropna()
+
+    # Voorspelde tellignen (stippellijn)
+    # Eerst gedaan zodat het niet interfeert met de hover over figure
+    fig.add_trace(go.Scatter(
+        x=df["date"],
+        y=df["predicted_count"],
+        mode="lines+markers",
+        name="Voorspeld",
+        line=dict(color="orange", width=2, dash="dash"),
+        connectgaps=True,
+    ))
+
+    # Actuele tellingen
+    fig.add_trace(go.Scatter(
+        x=df["date"],
+        y=df["observed_count"],
+        mode="lines+markers",
+        name="Actueel",
+        line=dict(color="orange", width=2),
+    ))
+
+    fig.update_layout(
+        xaxis_title="Datum",
+        yaxis_title="Aantal Fietsers",
+        height=400
+    )
+
+    fig.update_xaxes(type="date")
+    st.plotly_chart(fig, width='stretch')
+    st.caption(f"Gemiddelde MAE (historische testdata): **{df['mean absolute error'].mean():.2f} tellingen**")
 
 
 def plot_blue_bikes_voorspelling(df: pd.DataFrame):
@@ -100,7 +134,8 @@ if "text" in st.session_state and st.session_state.text:
     st.markdown("### 2️⃣ Intentie")
     st.info(f"📝 Transcript: **{tekst}**")
 
-    intent = tekst_naar_intent(tekst, locaties)
+    with st.spinner("Bezig met de intentie uit het commando te halen..."):
+        intent = tekst_naar_intent(tekst, locaties)
 
     col1, col2, col3 = st.columns(3)
     col1.metric("Type",    intent.get("intent", "—").capitalize())
@@ -128,6 +163,6 @@ if "text" in st.session_state and st.session_state.text:
         elif intent["intent"] == "blue_bikes":
             plot_blue_bikes_voorspelling(result)
         else:
-            st.error(f"Onbekende intent: *{intent['intent']}*")
+            st.error(f":red[Onbekende intent: *{intent['intent']}*]")
     else:
-        st.warning("Vraag niet begrepen, probeer opnieuw.")
+        st.warning(":yellow[Vraag niet begrepen, probeer opnieuw.]")

@@ -16,7 +16,7 @@ def get_weather_data(locatie, engine):
         JOIN FactMeteo fm ON dws.WeatherStationKey = fm.WeatherStationKey 
         WHERE dws.Name = ?
     """
-    df = pd.read_sql_query(query, engine, params=[locatie])
+    df = pd.read_sql_query(query, engine, params=(locatie,))
 
     dt = pd.to_datetime(df["DateKey"], format='%Y%m%d')
     df["DayOfYear"] = dt.dt.dayofyear
@@ -81,7 +81,7 @@ def voorspel_weer(locatie, dagen, engine):
     return pd.DataFrame(voorspellingen)
 
 
-def train_fietsers_model(df):
+def train_fietsers_model(df) -> tuple: # (model, mae)
     # Splits data op in features (X) en target (y)
     X = df.drop(columns=["count", "date"])
     y = np.log1p(df["count"])
@@ -119,10 +119,18 @@ def train_fietsers_model(df):
     # trein het model
     model.fit(X_train, y_train)
 
+    # MAE berekenen
+    y_pred_log = model.predict(X_test)
+
+    y_pred = np.expm1(y_pred_log)
+    y_true = np.expm1(y_test)
+
+    mae = mean_absolute_error(y_true, y_pred)
+
     #y_pred = model.predict(X_test)
     #mae = mean_absolute_error(y_test, y_pred)
 
-    return model
+    return (model, mae)
 
 def voorspel_fietsers(locatie:str, dagen:int, engine):
     assert 1 <= dagen <= 7, "dagen moet tussen 1 of 7 dagen zitten"
@@ -266,7 +274,7 @@ def voorspel_fietsers(locatie:str, dagen:int, engine):
             )
     
     df = get_telpaal_data(location=locatie)
-    model = train_fietsers_model(df)
+    (model, mae) = train_fietsers_model(df)
 
     df_loc = df.copy() #df[df["counting_point_name"].str.lower() == locatie.lower()].copy()
     df_loc = df_loc.sort_values("date")
@@ -336,7 +344,8 @@ def voorspel_fietsers(locatie:str, dagen:int, engine):
         # Sla de voorspelling op
         predictions.append({
             "date": next_date,
-            "predicted_count": pred
+            "predicted_count": round(pred, 2),
+            "mean absolute error": round(mae, 2)
         })
 
         # Append de voorspelling aan het verleden (past) voor de volgende iteratie
@@ -349,7 +358,7 @@ def voorspel_fietsers(locatie:str, dagen:int, engine):
 
     df_final = pd.concat([laatste_n_dagen, df_prediction])
     df_final = df_final.sort_values("date").reset_index(drop=True)
-    df_final["date"] = pd.to_datetime(df_final["date"]).dt.date
+    df_final["date"] = pd.to_datetime(df_final["date"]).dt.normalize()
 
     return df_final
 

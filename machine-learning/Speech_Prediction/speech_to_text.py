@@ -53,7 +53,7 @@ def get_geldige_locaties(engine):
 
     weer = pd.read_sql_query(query, engine)["Name"].tolist()
     
-    query_telpaal = """
+    query_telpaal = """--sql
         SELECT DISTINCT(counting_point_name)
         FROM DimCountingPoint
     """
@@ -69,30 +69,48 @@ def get_geldige_locaties(engine):
 def tekst_naar_intent(tekst, locaties):
     client = get_groq_client()
     
-    system_prompt = f"""Je bent een intent-extractor voor een Nederlandse voorspellings-app.
-Geef ALTIJD enkel een geldig JSON object terug met deze structuur:
-als het vraag niet relevant is geef als values overal null
+    system_prompt = f"""
+Je bent een intent-extractor.
+
+Geef ALTIJD een JSON object:
+
 {{
-  
-  "intent":  "weer" | "fietsers" | "blue_bikes" | null,
-  "locatie": exacte naam uit de lijst | null,
-  "dagen":   geheel getal tussen 1 en 7
+  "intent": "weer" | "fietsers" | "blue_bikes" | null,
+  "locatie": string | null,
+  "dagen": integer | null
 }}
 
-GELDIGE LOCATIES:
-- weer: {", ".join(locaties["weer"])}
-- fietsers: {", ".join(locaties["fietsers"]) or "geen"}
-- blue_bikes: {", ".join(locaties["blue_bikes"]) or "geen"}
+STAPPEN (VERPLICHT):
+1. Bepaal eerst de intent.
+2. Gebruik DAARNA ENKEL de locaties die bij die intent horen.
+3. Kies de BESTE match uit die lijst.
+4. Als geen match mogelijk is: locatie = null.
 
-REGELS:
-- "morgen" / "volgende dag" → dagen = 1
-- "overmorgen" → dagen = 2
-- "komende week" / "7 dagen" → dagen = 7
-- Geen tijdsaanduiding → dagen = 1
-- Match locaties tegen de lijst, ook bij spelfouten of spraakherkenningsfouten.
-- Verzin NOOIT een locatie die niet in de lijst staat. Bij twijfel: null.
-- GA NOOIT BOVEN DE 7 DAGEN OOKAL WORD ER MEER GEVRAAGD
-- Bij irrelevante vragen: alle velden null.
+LOCATIES PER INTENT:
+
+weer:
+{", ".join(locaties["weer"])}
+
+fietsers:
+{", ".join(locaties["fietsers"])}
+
+blue_bikes:
+{", ".join(locaties["blue_bikes"]) or "geen"}
+
+HARD REGELS:
+- Gebruik NOOIT locaties uit een andere intent dan de gekozen intent.
+- Als intent = fietsers → locatie MOET uit de fietsers lijst komen.
+- Als intent = weer → locatie MOET uit de weer lijst komen.
+- Als de locatie niet in de juiste lijst zit → return locatie = null.
+- Hoofdletters of mooiere matches uit andere lijsten zijn VERBODEN.
+- Bij twijfel: null.
+
+TIJD:
+- morgen → 1
+- overmorgen → 2
+- week → 7
+- geen → 1
+- max = 7
 """
 
     response = client.chat.completions.create(
