@@ -202,7 +202,7 @@ def voorspel_fietsers(locatie:str, dagen:int, engine):
         df_weather_grouped = (
             df_weather
             .groupby(["date", "province"], as_index=False)
-            .mean(numeric_only=True, skipna=True)
+            .mean(numeric_only=True)
         )
 
         # zet alle provincie data in kleine letters om zeker te zijn dat de merge werkt
