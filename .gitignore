@@ -1,21 +1,36 @@
+# Data bestanden
 *.csv
 *.xls
 *.xlsx
-*__pycache__/
 
-data-fietsvergoedingen/
-data-telpalen/
+# Python cache
+__pycache__/
+**/__pycache__/
+*.pyc
+*.pyo
+
+# Backup en logs
+backup_db/
+logs/
+
+# Data mappen
 data/
+data-telpalen/
+data-fietsvergoedingen/
+data-fietsvergoeding/
+data-ophalen/fietsvergoedingen/
 
-data-ophalen/fietsvergoedingen/token.json
-
+# Gevoelige bestanden
 DWH/connection_string.json
-
+machine-learning/Speech_Prediction/DWH/connection_string.json
+data-ophalen/fietsvergoedingen/token.json
 token.json
-.json
+
+# Omgevingen
 myenv/
-.venv
+.venv/
 .env
-data-fietsvergoeding
+
+# OS bestanden
 .DS_Store
-.vscode
+.vscode/

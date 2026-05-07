@@ -1,3 +1,4 @@
+import os
 # --- Import Dim Table Fills ---
 from Initial_fill.fill_DimDate_DimTime import fill_DimDate, fill_DimTime
 from Initial_fill.fill_DimLocation import fill_DimLocation
@@ -23,7 +24,7 @@ def get_engine():
     import json
     from sqlalchemy import create_engine
 
-    with open('DWH/connection_string.json', 'r') as file:
+    with open('/home/vicuser/School/data-engineering-project-i-2025-2026-dep-g20/DWH/connection_string.json', 'r') as file:
         data = json.load(file)
     return create_engine(data["connection_string"])
 

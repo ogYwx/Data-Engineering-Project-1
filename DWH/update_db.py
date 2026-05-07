@@ -1,3 +1,8 @@
+import sys
+import os
+sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
+from log import log_start, log_success, log_error
+
 # --- Import Dim Table Updates ---
 from update_dwh.update_DimDate_DimTime import update_DimDate, update_DimTime
 from update_dwh.update_DimTransportMode import update_DimTransportMode_SCD
@@ -35,7 +40,6 @@ def run_incremental_pipeline():
     print(f"Datum: {datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
     print("=" * 60)
 
-
     # Stap 1: Dimensie tabellen
     print("\n--- Stap 1: DimDate ---")
     update_DimDate(engine)
@@ -57,7 +61,6 @@ def run_incremental_pipeline():
 
     print("\n--- Stap 7: DimCountingPoint (+ DimLocation) ---")
     update_DimCountingPoint(engine)
-
 
     # Stap 2: Feit tabellen
     print("\n--- Stap 8: FactMeteo ---")
@@ -81,7 +84,6 @@ def run_incremental_pipeline():
     print("\n--- Stap 14: FactStudentTransportMode ---")
     update_FactStudentTransportMode(engine)
 
-
     print("\n" + "=" * 60)
     print("DWH INCREMENTEEL AANVULLEN - VOLTOOID")
     print(f"Datum: {datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
@@ -89,6 +91,15 @@ def run_incremental_pipeline():
 
 
 def main():
-    run_incremental_pipeline()
+    script_name = "DWH Update Pipeline"
+    log_start(script_name)
+    
+    try:
+        run_incremental_pipeline()
+        log_success(script_name, "Alle tabellen zijn bijgewerkt met nieuwe data.")
+    except Exception as e:
+        log_error(script_name, str(e))
+        raise 
+
 if __name__ == "__main__":
     main()

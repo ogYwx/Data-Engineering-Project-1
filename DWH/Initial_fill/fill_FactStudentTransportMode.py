@@ -196,9 +196,6 @@ def fill_FactStudentTransportMode(engine):
         else:
             out["commute_distance_km"] = pd.NA
 
-        out["location_key"] = pd.Series([pd.NA] * len(out), dtype="Int64")
-
-        # only hard requirement left: submission_id must exist
         out = out.dropna(subset=["submission_id"])
         out["submission_id"] = out["submission_id"].astype(int)
 
@@ -211,13 +208,10 @@ def fill_FactStudentTransportMode(engine):
             "submission_id",
             "student_email",
             "transport_mode_key",
-            "location_key",
             "commute_distance_km"
         ]])
 
     final_df = pd.concat(all_out, ignore_index=True)
-
-    # if duplicates in source by same PK, keep last to avoid PK violation
     final_df = final_df.drop_duplicates(subset=["date_key", "submission_id"], keep="last")
 
     _upsert_replace_by_keys(

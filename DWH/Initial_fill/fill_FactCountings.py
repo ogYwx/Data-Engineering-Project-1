@@ -7,7 +7,7 @@ import pandas as pd
 def fill_FactCountings(engine): 
     """Vul FactCountings met telgegevens uit telpalen CSV bestanden."""
 
-    telpalen_map = "data-telpalen"
+    telpalen_map = "data-ophalen/data-telpalen"
     
     # Controleer of de map bestaat
     if not os.path.exists(telpalen_map):

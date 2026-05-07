@@ -2,7 +2,7 @@ import json
 from sqlalchemy import create_engine, text
 
 def get_engine():
-    with open('DWH/connection_string.json', 'r') as file:
+    with open('/home/vicuser/School/data-engineering-project-i-2025-2026-dep-g20/DWH/connection_string.json', 'r') as file:
         data = json.load(file)
     return create_engine(data["connection_string"])
 
@@ -12,7 +12,7 @@ def create_tables(engine):
         with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
 
             # read and create procedure
-            with open("DWH/Databank_Aanmaken.sql", "r", encoding="utf-8") as file:
+            with open("/home/vicuser/School/data-engineering-project-i-2025-2026-dep-g20/DWH/Databank_Aanmaken.sql", "r", encoding="utf-8") as file:
                 sql_queries = file.read().split(';')
             
             print("--- Begin aanmaken van lege databank 'DEPI_DWH' ---")

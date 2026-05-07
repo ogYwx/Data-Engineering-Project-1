@@ -1,9 +1,13 @@
+import sys
+import os
 import requests
 import pandas as pd
-import os
+sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from datetime import datetime
+from log import log_start, log_success, log_error, log_info
 
-data_folder = "data"
+
+data_folder = "/home/vicuser/School/data-engineering-project-i-2025-2026-dep-g20/data"
 os.makedirs(data_folder, exist_ok=True)
 
 timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
@@ -12,6 +16,9 @@ csv_path = os.path.join(data_folder, f"bluebike_locations_{timestamp}.csv")
 api_url = "https://api.blue-bike.be/v4/location/website"
 
 try:
+
+    log_start("bluebike.py")
+
     headers = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'}
     
     print("Ophalen data van Blue-bike API...")
@@ -33,5 +40,12 @@ try:
     df.to_csv(csv_path, index=False, encoding="utf-8-sig")
     print(f"Opgeslagen in: {csv_path}")
     
+    log_success("bluebike.py", f"{len(df)} locaties opgeslagen in `{csv_path}`")
+
+
+
 except Exception as e:
+    log_error("bluebike.py", e)
     print(f"Fout: {e}")
+    raise
+ 

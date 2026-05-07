@@ -243,11 +243,9 @@ CREATE TABLE FactStudentMobility (
     submission_id INT NOT NULL,              
     student_email VARCHAR(100) NOT NULL,
     transport_mode_key INT NOT NULL,
-    location_key INT NULL,
     commute_distance_km FLOAT NULL,
     PRIMARY KEY (date_key, submission_id),
     FOREIGN KEY (date_key) REFERENCES DimDate(date_key),
-    FOREIGN KEY (location_key) REFERENCES DimLocation(location_key),
     FOREIGN KEY (transport_mode_key) REFERENCES DimTransportMode(transport_mode_key)
 );
 

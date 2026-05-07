@@ -275,7 +275,7 @@ def fill_DimCountingPoint(engine):
             df = df.drop(columns=[loc_col])
 
 
-    telpalen_map = "data-telpalen"
+    telpalen_map = "/home/vicuser/School/data-engineering-project-i-2025-2026-dep-g20/data-ophalen/data-telpalen"
     richtingen = {}
 
     # richtingen uit de telpalen halen 

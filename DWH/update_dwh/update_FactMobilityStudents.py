@@ -14,9 +14,9 @@ def update_FactMobilityStudents(engine):
         bestand = mogelijke[0]
 
     try:
-        df = pd.read_csv(bestand, sep=',')
+        df = pd.read_csv(bestand, sep=',', encoding='latin1')
     except Exception:
-        df = pd.read_csv(bestand, sep=';')
+        df = pd.read_csv(bestand, sep=';', encoding='latin1')
     print(f"  {len(df)} rijen ingelezen uit {os.path.basename(bestand)}")
 
     # Negatieve numerieke waarden filteren
