@@ -1,8 +1,12 @@
 # log.py
+import os
 import requests
 from datetime import datetime
+from dotenv import load_dotenv
 
-WEBHOOK_URL = "https://discord.com/api/webhooks/1501514714314707054/4PkIduKciblXlDZ0pjYzTUvzfVeOssAS_SY14BZ1LwUxb2jyfOwVv5uZzfL6rfslO6ZQ"
+load_dotenv()
+
+WEBHOOK_URL = os.getenv("DISCORD_WEBHOOK_URL")
 
 def send_webhook(message):
     try:

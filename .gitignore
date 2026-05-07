@@ -13,6 +13,7 @@ __pycache__/
 backup_db/
 logs/
 
+
 # Data mappen
 data/
 data-telpalen/
