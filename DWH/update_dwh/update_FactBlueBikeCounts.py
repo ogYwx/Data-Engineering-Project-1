@@ -7,7 +7,7 @@ def update_FactBlueBikeCounts(engine):
     """Voeg nieuwe blue-bike tellingen toe met controles op dubbels, foreign keys en toekomstige datums."""
     
     # Zoek naar nieuwe blue-bike CSV bestanden
-    csv_files = sorted(glob.glob("data/bluebike_locations_*.csv"))
+    csv_files = sorted(glob.glob("data/bluebike_data/bluebike_locations_*.csv"))
     if not csv_files:
         print("  Geen blue bike CSV bestanden gevonden")
         return

@@ -7,7 +7,7 @@ def fill_FactBlueBikeCounts(engine):
     Ondersteunt zowel oude als nieuwe CSV-formaten.
     """
 
-    oude_files   = sorted(glob.glob("data/bluebike_locations_*.csv"))
+    oude_files   = sorted(glob.glob("data/bluebike_data/bluebike_locations_*.csv"))
     nieuwe_files = sorted(glob.glob("data/blue_bike_dinsdag_7_april_2026/aantal_fietsen_blue_bike_*.csv"))
     alle_files   = oude_files + nieuwe_files
 

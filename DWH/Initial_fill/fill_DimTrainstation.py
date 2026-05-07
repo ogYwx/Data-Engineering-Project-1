@@ -23,7 +23,7 @@ def fill_DimTrainstation(engine):
         value = str(value).strip()
         return value if value and value.lower() not in {"nan", "none", "null"} else None
 
-    bluebike_nmbs_files = glob.glob("data/bluebike_nmbs_500m_*.csv")
+    bluebike_nmbs_files = glob.glob("data/bluebike_data/bluebike_nmbs_500m_*.csv")
     nmbs_files = glob.glob("data/nmbs_stations_*.csv")
 
     if not bluebike_nmbs_files or not nmbs_files:

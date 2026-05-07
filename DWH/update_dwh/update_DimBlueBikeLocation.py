@@ -6,7 +6,7 @@ def update_DimBlueBikeLocation(engine):
     """Voeg nieuwe blue-bike locaties toe uit nieuw CSV bestand, met controle op dubbels."""
     
     # Zoek naar nieuwste blue-bike CSV bestand
-    csv_files = glob.glob("data/bluebike_locations_*.csv")
+    csv_files = glob.glob("data/bluebike_data/bluebike_locations_*.csv")
     if not csv_files:
         print("  Geen blue bike CSV bestand gevonden")
         return

@@ -4,7 +4,7 @@ import pandas as pd
 
 def update_FactCountings(engine):
     """Ik voeg nieuwe telgegevens toe met checks op duplicaten, FK, toekomst en negatieve waarden."""
-    bestanden = sorted(glob.glob('data/*telpalen*.csv') + glob.glob('data/data-telpalen/*.csv'))
+    bestanden = sorted(glob.glob('/home/vicuser/School/data-engineering-project-i-2025-2026-dep-g20/data-ophalen/data-telpalen/*telpalen*.csv') + glob.glob('data/data-telpalen/*.csv'))
     if not bestanden:
         print("  Geen telpalen data bestanden gevonden")
         return

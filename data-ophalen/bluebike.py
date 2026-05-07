@@ -7,7 +7,7 @@ from datetime import datetime
 from log import log_start, log_success, log_error, log_info
 
 
-data_folder = "/home/vicuser/School/data-engineering-project-i-2025-2026-dep-g20/data"
+data_folder = "/home/vicuser/School/data-engineering-project-i-2025-2026-dep-g20/data/bluebike_data"
 os.makedirs(data_folder, exist_ok=True)
 
 timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")

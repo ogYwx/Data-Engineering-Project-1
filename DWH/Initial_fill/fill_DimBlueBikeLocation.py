@@ -4,7 +4,7 @@ import pandas as pd
 
 def fill_DimBlueBikeLocation(engine):
     """Vul DimBlueBikeLocation met blue bike locaties, gekoppeld aan DimLocation."""
-    csv_files = glob.glob("data/bluebike_locations_*.csv")
+    csv_files = glob.glob("data/bluebike_data/bluebike_locations_*.csv")
     if not csv_files:
         print("Geen blue bike CSV bestand gevonden")
         return

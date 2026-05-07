@@ -4,7 +4,7 @@ import pandas as pd
 
 def update_FactMeteo(engine):
     
-    bestand = 'data/aws_1day.csv'
+    bestand = '/home/vicuser/School/data-engineering-project-i-2025-2026-dep-g20/data/aws_1day.csv'
     if not os.path.exists(bestand):
         print("  Geen nieuwe weerdata CSV bestand gevonden")
         return

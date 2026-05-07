@@ -16,7 +16,7 @@ def haversine(lat1, lon1, lat2, lon2):
     a = sin(delta_lat/2)**2 + cos(lat1_rad) * cos(lat2_rad) * sin(delta_lon/2)**2
     return R * 2 * atan2(sqrt(a), sqrt(1-a))
 
-data_folder = "/home/vicuser/School/data-engineering-project-i-2025-2026-dep-g20/data"
+data_folder = "/home/vicuser/School/data-engineering-project-i-2025-2026-dep-g20/data/bluebike_data"
 os.makedirs(data_folder, exist_ok=True)
 timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
 
@@ -31,7 +31,7 @@ try:
     print(f"{len(bluebike_df)} Blue-bike locaties gevonden")
 
     print("\nStap 2: NMBS data inlezen")
-    nmbs_files = glob.glob(os.path.join(data_folder, "nmbs_stations_*.csv"))
+    nmbs_files = glob.glob(os.path.join("/home/vicuser/School/data-engineering-project-i-2025-2026-dep-g20/data", "nmbs_stations_*.csv"))
     if not nmbs_files:
         raise FileNotFoundError("Geen NMBS bestanden gevonden")
     nmbs_df = pd.read_csv(max(nmbs_files, key=os.path.getctime))
