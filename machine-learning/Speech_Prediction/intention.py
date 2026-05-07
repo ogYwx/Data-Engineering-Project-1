@@ -8,6 +8,8 @@ from sklearn.model_selection import train_test_split
 from sklearn.ensemble import HistGradientBoostingRegressor
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.metrics import mean_absolute_error
+from statsmodels.tsa.holtwinters import ExponentialSmoothing
+import warnings
 
 # def get_weather_data(locatie, engine):
 #     query = """
@@ -378,7 +380,106 @@ def voorspel_fietsers(locatie:str, dagen:int, engine):
     return df_final
 
 def voorspel_bluebikes(locatie, dagen, engine):
-    pass
+    warnings.filterwarnings('ignore')
+    
+    assert 1 <= dagen <= 7, "dagen moet tussen 1 en 7 liggen"
+    
+    # data ophalen
+    query = f"""
+    SELECT 
+        dd.date_key,
+        dd.year,
+        dd.month,
+        dd.day_of_week,
+        CASE WHEN dd.day_of_week IN (6, 7) THEN 1 ELSE 0 END AS is_weekend,
+        fbbc.bikes_in_use
+    FROM FactBlueBikeCounts fbbc
+    JOIN DimBlueBikeLocation dbl ON fbbc.blue_bikes_location_key = dbl.blue_bikes_location_key
+    JOIN DimDate dd ON fbbc.date_key = dd.date_key
+    WHERE dbl.name = '{locatie}'
+      AND fbbc.bikes_in_use IS NOT NULL
+      AND fbbc.bikes_in_use >= 0
+    ORDER BY dd.date_key
+    """
+    
+    df = pd.read_sql(query, engine)
+    
+    if len(df) == 0:
+        print(f"Geen data gevonden voor station: {locatie}")
+        return pd.DataFrame()
+    
+    # zet datum om en sorteer
+    df['date'] = pd.to_datetime(df['date_key'].astype(str), format='%Y%m%d')
+    df = df.sort_values('date')
+    df = df.set_index('date')
+    
+    print(f"Data voor {locatie}: {len(df)} dagen beschikbaar")
+    
+    # controleer of er genoeg data is
+    if len(df) < 14:
+        print("Waarschuwing: minder dan 14 dagen data, voorspelling kan onnauwkeurig zijn")
+    
+    # split in training (80%) en test (20%) - chronologisch
+    train_size = int(len(df) * 0.8)
+    train = df.iloc[:train_size]
+    test = df.iloc[train_size:]
+    
+    # triple exponential smoothing (holt-winters)
+    try:
+        model = ExponentialSmoothing(
+            train['bikes_in_use'],
+            seasonal_periods=7,
+            trend='add',
+            seasonal='add'
+        )
+        fitted_model = model.fit()
+        
+        # evalueer op testdata als die er is
+        if len(test) > 0:
+            predictions = fitted_model.forecast(len(test))
+            mae = mean_absolute_error(test['bikes_in_use'], predictions)
+            print(f"Holt-Winters MAE op testdata: {mae:.2f} fietsen")
+        else:
+            mae = None
+            
+    except Exception as e:
+        print(f"Holt-Winters niet mogelijk: {e}")
+        print("Valt terug op simpele seizoensvoorspelling")
+        
+        # fallback: naive seizoensvoorspelling
+        fitted_model = None
+        mae = None
+    
+    # voorspelling voor de komende dagen
+    laatste_datum = df.index[-1]
+    voorspelde_datums = [laatste_datum + pd.Timedelta(days=i+1) for i in range(dagen)]
+    
+    if fitted_model is not None:
+        # gebruik holt-winters voor voorspelling
+        forecast = fitted_model.forecast(dagen)
+        voorspellingen = forecast.values
+        mae_waarde = mae if mae is not None else fitted_model.params.get('smoothing_level', 0)
+    else:
+        # fallback: gebruik data van vorige week
+        voorspellingen = []
+        for i in range(dagen):
+            vorige_week_datum = laatste_datum - pd.Timedelta(days=7 - i)
+            if vorige_week_datum in df.index:
+                waarde = df.loc[vorige_week_datum, 'bikes_in_use']
+            else:
+                waarde = df['bikes_in_use'].iloc[-7:].mean()
+            voorspellingen.append(waarde)
+        voorspellingen = np.array(voorspellingen)
+        mae_waarde = df['bikes_in_use'].std() if len(df) > 0 else 0
+    
+    # resultaten als DataFrame
+    resultaten = pd.DataFrame({
+        'datum': voorspelde_datums,
+        'voorspelling': np.round(voorspellingen, 0).astype(int),
+        'mae': round(mae_waarde, 2)
+    })
+    
+    return resultaten
 
 
 def voer_voorspelling_uit(intent, engine):

@@ -59,10 +59,25 @@ def get_geldige_locaties(engine):
     """
     fietsers = pd.read_sql_query(query_telpaal, engine)["counting_point_name"].tolist()
 
+    query_bluebikes = """--sql
+        SELECT DISTINCT(name)
+        FROM DimBlueBikeLocation
+    """
+    blue_bikes = pd.read_sql_query(query_bluebikes, engine)["name"].tolist()
+
+    # beperk blue-bikes locaties om token limiet te voorkomen (max 100)
+    import random
+    random.seed(42)
+    MAX_BLUE_BIKES = 100
+    
+    if len(blue_bikes) > MAX_BLUE_BIKES:
+        blue_bikes = random.sample(blue_bikes, MAX_BLUE_BIKES)
+        print(f"Blue-bikes locaties beperkt van {len(blue_bikes)} naar {MAX_BLUE_BIKES}")
+
     return {
         "weer":       weer,
         "fietsers":   fietsers,
-        "blue_bikes": [], # nog te doen
+        "blue_bikes": blue_bikes,
     }
 
 

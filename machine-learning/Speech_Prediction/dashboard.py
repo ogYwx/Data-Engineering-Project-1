@@ -89,8 +89,31 @@ def plot_fietsers_voorspelling(df: pd.DataFrame):
     st.caption(f"Gemiddelde MAE (historische testdata): **{df['mean absolute error'].mean():.2f} tellingen**")
 
 
-def plot_blue_bikes_voorspelling(df: pd.DataFrame):
-    pass
+def plot_blue_bikes_voorspelling(df: pd.DataFrame):    
+    fig = go.Figure()
+    
+    # Voorspelling lijn
+    fig.add_trace(go.Scatter(
+        x=pd.to_datetime(df["datum"]),
+        y=df["voorspelling"],
+        mode="lines+markers",
+        name="Uitgeleende blue bikes",
+        line=dict(color="green", width=2),
+        marker=dict(size=8),
+    ))
+    
+    fig.update_layout(
+        xaxis_title="Datum",
+        yaxis_title="Aantal uitgeleende blue bikes",
+        height=400
+    )
+    
+    st.plotly_chart(fig, width='stretch')
+    
+    # toon MAE als die beschikbaar is
+    if 'mae' in df.columns and df['mae'].notna().any():
+        st.caption(f"Gemiddelde MAE: **{df['mae'].mean():.2f} blue bikes**")
+    
 
 
 engine   = get_engine()
