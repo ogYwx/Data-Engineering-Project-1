@@ -12,7 +12,7 @@ def get_existing_keys(engine, table, column):
 
 def update_FactCountings(engine):
     bestanden = sorted(
-        glob.glob('/home/vicuser/School/data-engineering-project-i-2025-2026-dep-g20/data-ophalen/data-telpalen/*.csv') +
+        glob.glob('/home/vicuser/School/data-engineering-project-i-2025-2026-dep-g20/data-telpalen/*.csv') +
         glob.glob('data/data-telpalen/*.csv')
     )
     if not bestanden:
