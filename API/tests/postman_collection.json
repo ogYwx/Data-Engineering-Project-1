@@ -1,0 +1,84 @@
+{
+  "info": {
+    "name": "DWH API Tests",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Health Check",
+      "request": {
+        "method": "GET",
+        "url": "{{base_url}}/health"
+      }
+    },
+    {
+      "name": "API Statistics",
+      "request": {
+        "method": "GET",
+        "url": "{{base_url}}/api/stats"
+      }
+    },
+    {
+      "name": "Blue Bike Stats",
+      "request": {
+        "method": "GET",
+        "url": "{{base_url}}/api/bluebikes/stats"
+      }
+    },
+    {
+      "name": "Total Cyclists - Today",
+      "request": {
+        "method": "GET",
+        "url": "{{base_url}}/api/countingpoints/Oostende - Gistelsesteenweg (Oost)/total?period=day"
+      }
+    },
+    {
+      "name": "Total Cyclists - Week",
+      "request": {
+        "method": "GET",
+        "url": "{{base_url}}/api/countingpoints/Oostende - Gistelsesteenweg (Oost)/total?period=week"
+      }
+    },
+    {
+      "name": "Total Cyclists - Month",
+      "request": {
+        "method": "GET",
+        "url": "{{base_url}}/api/countingpoints/Oostende - Gistelsesteenweg (Oost)/total?period=month"
+      }
+    },
+    {
+      "name": "Total Cyclists - Year",
+      "request": {
+        "method": "GET",
+        "url": "{{base_url}}/api/countingpoints/Oostende - Gistelsesteenweg (Oost)/total?period=year"
+      }
+    },
+    {
+      "name": "Total Cyclists on Date",
+      "request": {
+        "method": "GET",
+        "url": "{{base_url}}/api/countingpoints/Oostende - Gistelsesteenweg (Oost)/total/2024-08-04"
+      }
+    },
+    {
+      "name": "Wind Data",
+      "request": {
+        "method": "GET",
+        "url": "{{base_url}}/api/weatherstations/zeebrugge/wind/2024-08-04"
+      }
+    },
+    {
+      "name": "Force DWH Update",
+      "request": {
+        "method": "POST",
+        "url": "{{base_url}}/api/dwh/update"
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://localhost:5000"
+    }
+  ]
+}
