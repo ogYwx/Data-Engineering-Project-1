@@ -1,10 +1,20 @@
 import os
 import glob
+import datetime
 import pandas as pd
 
+def get_existing_keys(engine, table, column):
+    try:
+        df = pd.read_sql(f"SELECT {column} FROM {table}", engine)
+        return set(df[column].tolist())
+    except Exception:
+        return set()
+
 def update_FactCountings(engine):
-    """Ik voeg nieuwe telgegevens toe met checks op duplicaten, FK, toekomst en negatieve waarden."""
-    bestanden = sorted(glob.glob('/home/vicuser/School/data-engineering-project-i-2025-2026-dep-g20/data-ophalen/data-telpalen/*telpalen*.csv') + glob.glob('data/data-telpalen/*.csv'))
+    bestanden = sorted(
+        glob.glob('/home/vicuser/School/data-engineering-project-i-2025-2026-dep-g20/data-ophalen/data-telpalen/*.csv') +
+        glob.glob('data/data-telpalen/*.csv')
+    )
     if not bestanden:
         print("  Geen telpalen data bestanden gevonden")
         return
@@ -15,7 +25,27 @@ def update_FactCountings(engine):
         if 'loc' in basename or 'lijst' in basename:
             continue
         try:
-            df_temp = pd.read_csv(f, sep=';')
+            df_temp = pd.read_csv(f, sep=',', encoding='utf-8-sig')
+            df_temp.columns = df_temp.columns.str.strip()
+
+            # ✅ counting_point_key uit bestandsnaam halen (getal achter laatste _)
+            naam_zonder_ext = os.path.splitext(os.path.basename(f))[0]
+            counting_point_key = int(naam_zonder_ext.split('_')[-1])
+            df_temp['counting_point_key'] = counting_point_key
+
+            # ✅ Kolomnamen correct mappen
+            df_temp = df_temp.rename(columns={
+                'date_registration': 'date_key',
+                'directionINCounts': 'direction_in_counts',
+                'directionOUTCounts': 'direction_out_counts',
+                'totalCounts': 'total_counts'
+            })
+
+            # ✅ date_key omzetten van datum naar YYYYMMDD integer
+            df_temp['date_key'] = pd.to_datetime(
+                df_temp['date_key'], errors='coerce'
+            ).dt.strftime('%Y%m%d').astype('Int64')
+
             dfs.append(df_temp)
             print(f"    - {len(df_temp)} rijen uit {os.path.basename(f)}")
         except Exception as e:
@@ -28,31 +58,16 @@ def update_FactCountings(engine):
     df = pd.concat(dfs, ignore_index=True)
     print(f"  Totaal: {len(df)} tellingen ingelezen")
 
-    # Normaliseer kolomnamen
-    col_map = {}
-    for col in df.columns:
-        col_lower = col.lower()
-        if 'counting_point' in col_lower and ('id' in col_lower or 'key' in col_lower):
-            col_map[col] = 'counting_point_key'
-        elif col_lower in ('date_key', 'date'):
-            col_map[col] = 'date_key'
-        elif 'direction_in' in col_lower:
-            col_map[col] = 'direction_in_counts'
-        elif 'direction_out' in col_lower:
-            col_map[col] = 'direction_out_counts'
-        elif 'total' in col_lower:
-            col_map[col] = 'total_counts'
-    df = df.rename(columns=col_map)
-
     if 'counting_point_key' not in df.columns or 'date_key' not in df.columns:
         print(f"  Verplichte kolommen ontbreken. Beschikbaar: {list(df.columns)}")
         return
 
-    # Negatieve waarden filteren
+    # Negatieve waarden filteren + naar integer
     for count_col in ['direction_in_counts', 'direction_out_counts', 'total_counts']:
         if count_col in df.columns:
             df[count_col] = pd.to_numeric(df[count_col], errors='coerce')
             df = df[df[count_col].isna() | (df[count_col] >= 0)]
+            df[count_col] = df[count_col].round(0).astype('Int64')
 
     # Geen toekomstige datums
     vandaag = int(datetime.datetime.today().strftime('%Y%m%d'))
@@ -63,6 +78,7 @@ def update_FactCountings(engine):
 
     # Foreign key checks
     geldige_palen = get_existing_keys(engine, 'DimCountingPoint', 'counting_point_key')
+    df['counting_point_key'] = pd.to_numeric(df['counting_point_key'], errors='coerce')
     df = df[df['counting_point_key'].isin(geldige_palen)]
     print(f"  {len(df)} tellingen na FK filter (telpalen)")
 
@@ -70,7 +86,7 @@ def update_FactCountings(engine):
     df = df[df['date_key'].isin(geldige_dates)]
     print(f"  {len(df)} tellingen na FK filter (datums)")
 
-    # Geen identieke data (counting_point_key + date_key mag nog niet bestaan)
+    # Duplicaten verwijderen
     try:
         df_existing = pd.read_sql("SELECT counting_point_key, date_key FROM FactCountings", engine)
         existing_pairs = set(zip(df_existing['counting_point_key'], df_existing['date_key']))

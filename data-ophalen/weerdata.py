@@ -8,7 +8,7 @@ import time
 from log import log_start, log_success, log_error
 
 base_url = "https://opendata.meteo.be/service/wfs"
-data_folder = "/home/vicuser/School/data-engineering-project-i-2025-2026-dep-g20/data-ophalen/data"
+data_folder = "/home/vicuser/School/data-engineering-project-i-2025-2026-dep-g20/data"
 os.makedirs(data_folder, exist_ok=True)
 
 output_files = {

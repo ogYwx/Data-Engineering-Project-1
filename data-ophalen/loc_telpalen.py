@@ -1,136 +1,89 @@
 import sys
 import os
-sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.append('/home/vicuser/School/data-engineering-project-i-2025-2026-dep-g20')
 
-import csv
+import pandas as pd
 import requests
-import re
-import json
-from datetime import datetime, timedelta
+import time
 from log import log_start, log_success, log_error
 
-INPUT_CSV = 'data/lijst_telpalen.csv'
+BASE = '/home/vicuser/School/data-engineering-project-i-2025-2026-dep-g20'
 
-def haal_data_op_per_jaar(station_id, year):
-    url = f"https://fietsflow.eco-counter.com/site/{station_id}?granularity=P1D&year={year}"
+# 1. Bestanden inladen die nodig zijn voor de verwerking van de telpalen data
+df_telpalen = pd.read_csv(f'{BASE}/data/lijst_telpalen.csv', sep=';')
+df_zip = pd.read_excel(f'{BASE}/data/zipcodes_num_nl_2025.xls')
+
+# Postcodes opschonen
+df_zip['Postcode'] = pd.to_numeric(df_zip['Postcode'], errors='coerce').fillna(0).astype(int).astype(str)
+
+def get_geopunt_data(lat, lon):
+    url = f"https://geo.api.vlaanderen.be/geolocation/v4/Location?latlon={lat},{lon}"
     try:
-        response = requests.get(url, timeout=10)
-        if response.status_code != 200:
-            return None, []
-        html_text = response.text.replace('\\"', '"')
-        totaal_data = []
-        chart_match = re.search(r'"chartData":\[\{"travelMode":"[^"]+","data":(\[.*?\])\}\]', html_text)
-        if chart_match:
-            totaal_data = json.loads(chart_match.group(1))
-        dir_matches = re.findall(r'"direction":"(in|out)","data":(\[.*?\]),"directionName":"([^"]+)"', html_text)
-        if not dir_matches:
-            old_matches = re.findall(r'"data":(\[.*?\]),"direction":"(in|out)","directionName":"([^"]+)"', html_text)
-            dir_matches = [(d, data, name) for data, d, name in old_matches]
-        return totaal_data, dir_matches
+        response = requests.get(url, timeout=5)
+        if response.status_code == 200:
+            data = response.json()
+            if 'LocationResult' in data and len(data['LocationResult']) > 0:
+                best_match = data['LocationResult'][0]
+                return str(best_match.get('Zipcode')), best_match.get('Municipality')
     except Exception as e:
-        print(f"Fout bij ophalen ID {station_id} (jaar {year}): {e}")
-        return None, []
+        pass
+    return None, None   
 
-def parse_date(date_val, year):
-    if isinstance(date_val, (int, float)):
-        if date_val > 1e12:
-            return datetime.fromtimestamp(date_val / 1000).strftime('%Y-%m-%d')
-        elif date_val > 1e9:
-            return datetime.fromtimestamp(date_val).strftime('%Y-%m-%d')
-        else:
-            try:
-                d = datetime(year, 1, 1) + timedelta(days=int(date_val))
-                return d.strftime('%Y-%m-%d') if d.year == year else (d - timedelta(days=1)).strftime('%Y-%m-%d')
-            except:
-                return None
-    date_str = str(date_val).split('T')[0]
-    if re.match(r'^\d{4}-\d{2}-\d{2}$', date_str):
-        return date_str
-    return parse_date(int(date_str), year) if date_str.isdigit() else None
+def verrijk_locatie(row, df_zip):
+    naam = str(row['name'])
+    lat, lon = row['latitude'], row['longitude']
+    
+    postcode, plaats = None, None
 
-def extract_counts(record):
-    traffic_data = record.get('traffic', {})
-    if isinstance(traffic_data, dict) and 'counts' in traffic_data:
-        return int(float(traffic_data.get('counts', 0)))
-    return int(float(record.get('counts', 0)))
+    api_postcode, api_plaats = get_geopunt_data(lat, lon)
+    time.sleep(0.1) 
 
-def verwerk_telpaal(paal):
-    station_id = paal['id']
-    station_name = paal['name'].replace('/', '_').replace('\\', '_').replace('?', '')
-    start_jaar = 2017
-    if paal.get('firstData') and str(paal['firstData']).startswith('20'):
-        start_jaar = max(2017, int(paal['firstData'][:4]))
-    huidig_jaar = datetime.now().year
-    dag_data = {}
-    global_in_name, global_out_name = '', ''
-    print(f"Start ophalen voor: {station_name} ({start_jaar} t/m {huidig_jaar})...")
-    for year in range(start_jaar, huidig_jaar + 1):
-        totaal_data, dir_matches = haal_data_op_per_jaar(station_id, year)
-        if totaal_data:
-            for record in totaal_data:
-                raw_date = record.get('timestamp', record.get('date', record.get('timePeriod', '')))
-                date_val = parse_date(raw_date, year)
-                if not date_val: continue
-                if date_val not in dag_data:
-                    dag_data[date_val] = {'in_counts': '', 'out_counts': '', 'in_name': '', 'out_name': '', 'totaal': 0}
-                dag_data[date_val]['totaal'] = extract_counts(record)
-        for direction, data_array_str, direction_name in dir_matches:
-            if direction == 'in': global_in_name = direction_name
-            if direction == 'out': global_out_name = direction_name
-            try:
-                records = json.loads(data_array_str)
-                for record in records:
-                    raw_date = record.get('timestamp', record.get('date', record.get('timePeriod', '')))
-                    date_val = parse_date(raw_date, year)
-                    if not date_val: continue
-                    if date_val not in dag_data:
-                        dag_data[date_val] = {'in_counts': '', 'out_counts': '', 'in_name': '', 'out_name': '', 'totaal': 0}
-                    if direction == 'in':
-                        dag_data[date_val]['in_counts'] = extract_counts(record)
-                        dag_data[date_val]['in_name'] = direction_name
-                    else:
-                        dag_data[date_val]['out_counts'] = extract_counts(record)
-                        dag_data[date_val]['out_name'] = direction_name
-            except json.JSONDecodeError:
-                continue
-    if not dag_data:
-        print("  -> Geen data gevonden, er wordt geen CSV gemaakt.")
-        return
-    bestandsnaam = f"data-telpalen/{station_name}_{station_id}.csv"
-    os.makedirs(os.path.dirname(bestandsnaam), exist_ok=True)
-    with open(bestandsnaam, 'w', newline='', encoding='utf-8') as f:
-        writer = csv.writer(f)
-        writer.writerow(['date_registration', 'directionNameIN', 'directionNameOUT', 'directionINCounts', 'directionOUTCounts', 'totalCounts'])
-        for date_val in sorted(dag_data.keys()):
-            row = dag_data[date_val]
-            if row['in_counts'] != '' and row['out_counts'] != '':
-                row['totaal'] = row['in_counts'] + row['out_counts']
-            in_name = row['in_name'] if row['in_name'] else global_in_name
-            out_name = row['out_name'] if row['out_name'] else global_out_name
-            writer.writerow([date_val, in_name, out_name, row['in_counts'], row['out_counts'], row['totaal']])
-    print(f"  -> Klaar: opgeslagen als '{bestandsnaam}' ({len(dag_data)} dagen)")
+    if api_postcode:
+        postcode = api_postcode
+        plaats = api_plaats
+    else:
+        for _, z_row in df_zip.iterrows():
+            if pd.notna(z_row['Plaatsnaam']) and z_row['Plaatsnaam'] in naam:
+                postcode = z_row['Postcode']
+                plaats = z_row['Plaatsnaam']
+                break
 
-def main():
-    telpalen = []
-    try:
-        with open(INPUT_CSV, 'r', encoding='utf-8') as f:
-            reader = csv.DictReader(f, delimiter=';')
-            for row in reader:
-                if row.get('id'): telpalen.append(row)
-    except FileNotFoundError:
-        raise FileNotFoundError(f"Kan bestand '{INPUT_CSV}' niet vinden. Draai eerst het extractie script.")
+    if postcode:
+        match = df_zip[df_zip['Postcode'] == postcode]
+        if not match.empty:
+            m = match.iloc[0]
+            return pd.Series([postcode, plaats, m['Hoofdgemeente'], m['Provincie']])
 
-    for i, paal in enumerate(telpalen, 1):
-        print(f"\n--- Telpaal {i} van {len(telpalen)} ---")
-        verwerk_telpaal(paal)
+    return pd.Series([None, None, None, None])
 
 try:
-    log_start("telpalen.py")
-    main()
-    log_success("telpalen.py", "Alle telpalen verwerkt")
+    log_start("loc_telpalen.py")
+
+    print("Start automatische verwerking...")
+
+    nieuwe_kolommen = ['postalcode', 'municipality', 'main_municipality', 'province']
+    df_telpalen[nieuwe_kolommen] = df_telpalen.apply(lambda row: verrijk_locatie(row, df_zip), axis=1)
+
+    df_telpalen.rename(columns={
+        'id': 'counting_point_id',
+        'customId': 'custom_id',
+        'name': 'counting_point_name',
+        'firstData': 'first_data'
+    }, inplace=True)
+
+    gewenste_volgorde = [
+        'counting_point_id', 'custom_id', 'counting_point_name', 'latitude', 
+        'longitude', 'first_data', 'granularity', 'directional', 'domain_id', 
+        'domain_name', 'description', 'postalcode', 'municipality', 
+        'main_municipality', 'province'
+    ]
+
+    df_telpalen = df_telpalen[gewenste_volgorde]
+    df_telpalen.to_csv(f'{BASE}/data/telpalen_loc.csv', index=False, sep=',')
+
+    log_success("loc_telpalen.py", f"telpalen_loc.csv opgeslagen met {len(df_telpalen)} rijen")
 
 except Exception as e:
-    log_error("telpalen.py", e)
+    log_error("loc_telpalen.py", e)
     print(f"Fout: {e}")
     raise
-
