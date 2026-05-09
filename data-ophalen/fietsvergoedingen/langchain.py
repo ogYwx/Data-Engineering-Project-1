@@ -3,6 +3,10 @@ from langchain_groq import ChatGroq
 from mail_puller import collect_json
 from datetime import date
 import os
+import time
+from dotenv import load_dotenv
+
+load_dotenv(dotenv_path=Path(__file__).resolve().parent.parent.parent / ".env")
 
 folder = Path("data-fietsvergoedingen")
 folder.mkdir(exist_ok=True)
@@ -12,6 +16,20 @@ model = ChatGroq(
     temperature=0.0,
     max_retries=2
 )
+
+def invoke_with_retry(model, prompt, max_retries=5):
+    for attempt in range(max_retries):
+        try:
+            time.sleep(1)
+            return model.invoke(prompt)
+        except Exception as e:
+            if '429' in str(e) or 'rate_limit' in str(e).lower():
+                wait = (attempt + 1) * 5
+                print(f"  Rate limit bereikt. Wacht {wait} seconden... (poging {attempt + 1}/{max_retries})")
+                time.sleep(wait)
+            else:
+                raise e
+    raise Exception("Max retries bereikt voor Groq API")
 
 def mail_naar_gestructureerde_csv():
     mails = collect_json()
@@ -25,13 +43,13 @@ def mail_naar_gestructureerde_csv():
 
             mail = mail[0]
             output_file = folder / f"output_CSV/{mail['date'].replace(' ', '_').replace(',', '').replace(':', '')}.csv"
-            if os.path.exists(output_file): # Slaat alleen nieuwe mails op.
+            if os.path.exists(output_file):
                 print('Mail is al geconverteerd naar CSV. Overgeslagen.')
             else:
                 question = "Is deze mail een aanvraag voor een fietsvergoedering? Antwoord met 'Y' of 'N'"
-                response = model.invoke(f"{question}\n{mail}")
+                response = invoke_with_retry(model, f"{question}\n{mail}")
 
-                if response.content[0] == 'Y': # Mail is een fietsvergoeding aanvraag.
+                if response.content[0] == 'Y':
                     print('Mail heeft betrekking tot een aanvraag voor een fietsvergoeding.')
 
                     question = "Structureer deze inhoud naar een CSV (geef alleen de CSV als antwoord als de inhoud data bevat dat in de CSV kan, zoniet antwoord 'N').\n" \
@@ -44,11 +62,11 @@ def mail_naar_gestructureerde_csv():
                                 "'Periode' wordt gerepresenteert in MM/YYYY. Als er een datum is die niet in die periode valt, antwoord met 'N'\n" \
                                 "Als het totaal aantal dagen enkele rit en totaal aantal dagen heen-en-terug NIET overeenkomen met de meegegevende data, antwoord met 'N'\n" \
                                 "Als je de inhoud niet direct kan structureren of gebruiken om een csv te genereren (of omdat er gewoon te weinig of geen data is), antwoord met 'N'"
-                    response = model.invoke(f"{question}\nInhoud:\n{mail['body']}")
+                    response = invoke_with_retry(model, f"{question}\nInhoud:\n{mail['body']}")
 
-                    if response.content[0] != 'N': # Mail bevat geldige informatie dat naar een CSV geconverteerd kan worden.
+                    if response.content[0] != 'N':
 
-                        os.makedirs(folder / 'output_CSV', exist_ok=True) # Checkt of output folder bestaat. Zoniet, maak het aan
+                        os.makedirs(folder / 'output_CSV', exist_ok=True)
 
                         with open(output_file, 'w') as f:
                             f.write(response.content.replace('"', ''))
