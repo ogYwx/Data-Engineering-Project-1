@@ -24,8 +24,16 @@ from update_dwh.update_FactStudentTransportMode import update_FactStudentTranspo
 def get_engine():
     import json
     from sqlalchemy import create_engine
-
-    with open('DWH/connection_string.json', 'r') as file:
+    
+    # Bepaal het juiste pad
+    current_dir = os.path.dirname(os.path.abspath(__file__))
+    config_path = os.path.join(current_dir, 'connection_string.json')
+    
+    if not os.path.exists(config_path):
+        # Probeer alternatief pad
+        config_path = os.path.join(os.path.dirname(current_dir), 'DWH', 'connection_string.json')
+    
+    with open(config_path, 'r') as file:
         data = json.load(file)
     return create_engine(data["connection_string"])
 
