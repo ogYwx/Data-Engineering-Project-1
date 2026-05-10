@@ -1,0 +1,166 @@
+{
+  "info": {
+    "_postman_id": "9ed276e1-fd8b-4387-9383-4c718ea14e14",
+    "name": "DWH API test",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "_exporter_id": "54674428",
+    "_collection_link": "https://go.postman.co/collection/54674428-9ed276e1-fd8b-4387-9383-4c718ea14e14?source=collection_link"
+  },
+  "item": [
+    {
+      "name": "health check",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "http://localhost:5000/health",
+          "protocol": "http",
+          "host": [
+            "localhost"
+          ],
+          "port": "5000",
+          "path": [
+            "health"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Totaal fietsers - periode",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "http://localhost:5000/api/countingpoints/Oostende - Gistelsesteenweg (Oost)/total?period=day",
+          "protocol": "http",
+          "host": [
+            "localhost"
+          ],
+          "port": "5000",
+          "path": [
+            "api",
+            "countingpoints",
+            "Oostende - Gistelsesteenweg (Oost)",
+            "total"
+          ],
+          "query": [
+            {
+              "key": "period",
+              "value": "day"
+            }
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Totaal fietsers - op datum",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "http://localhost:5000/api/countingpoints/Oostende - Gistelsesteenweg (Oost)/total/2024-08-04",
+          "protocol": "http",
+          "host": [
+            "localhost"
+          ],
+          "port": "5000",
+          "path": [
+            "api",
+            "countingpoints",
+            "Oostende - Gistelsesteenweg (Oost)",
+            "total",
+            "2024-08-04"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Blue-bike stats",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "http://localhost:5000/api/bluebikes/stats",
+          "protocol": "http",
+          "host": [
+            "localhost"
+          ],
+          "port": "5000",
+          "path": [
+            "api",
+            "bluebikes",
+            "stats"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Windgegevens",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "http://localhost:5000/api/weatherstations/zeebrugge/wind/2023-10-12",
+          "protocol": "http",
+          "host": [
+            "localhost"
+          ],
+          "port": "5000",
+          "path": [
+            "api",
+            "weatherstations",
+            "zeebrugge",
+            "wind",
+            "2023-10-12"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Forceer DWH update",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "url": {
+          "raw": "http://localhost:5000/api/dwh/update",
+          "protocol": "http",
+          "host": [
+            "localhost"
+          ],
+          "port": "5000",
+          "path": [
+            "api",
+            "dwh",
+            "update"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "API statistieken",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "http://localhost:5000/api/stats",
+          "protocol": "http",
+          "host": [
+            "localhost"
+          ],
+          "port": "5000",
+          "path": [
+            "api",
+            "stats"
+          ]
+        }
+      },
+      "response": []
+    }
+  ]
+}

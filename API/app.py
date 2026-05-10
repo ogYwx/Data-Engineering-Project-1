@@ -3,6 +3,8 @@ from sqlalchemy import create_engine, text
 import json
 import logging
 from datetime import datetime
+import subprocess
+import sys
 import os
 
 # maak de Flask applicatie
@@ -305,26 +307,68 @@ def get_api_statistics():
 @app.route('/api/dwh/update', methods=['POST'])
 def force_dwh_update():
     """
-    Forceert een update van alle tijdgebonden gegevens in de DWH
+    Forceert een update van alle gegevens in de DWH
     """
     try:
-        engine = get_engine()
-        with engine.connect() as conn:
-            # conn.execute(text("EXEC Update_DimDate"))
-            # conn.execute(text("EXEC Update_FactMeteo"))
-            # conn.execute(text("EXEC Update_FactCountings"))
-            conn.commit()
+        current_dir = os.path.dirname(os.path.abspath(__file__))
+        dwh_dir = os.path.dirname(current_dir)  # Ga één map omhoog naar de hoofdmap
         
-        app.logger.info("DWH update forced successfully")
+        # Optie 1: update_db.py staat in de DWH map
+        script_path = os.path.join(dwh_dir, 'DWH', 'update_db.py')
+        
+        if not os.path.exists(script_path):
+            return jsonify({
+                "status": "error",
+                "message": f"update_db.py niet gevonden op {script_path}"
+            }), 500
+        
+        app.logger.info(f"Start DWH update via {script_path}")
+        
+        # Voer het script uit
+        result = subprocess.run(
+            [sys.executable, script_path],
+            capture_output=True,
+            text=True,
+            timeout=300
+        )
+        
+        # Log de output
+        if result.stdout:
+            app.logger.info(f"Script output: {result.stdout}")
+        if result.stderr:
+            app.logger.warning(f"Script stderr: {result.stderr}")
+        
+        # Check of het script succesvol was
+        if result.returncode == 0:
+            return jsonify({
+                "status": "success",
+                "message": "DWH update completed",
+                "output": result.stdout[-1000:],
+                "timestamp": datetime.now().isoformat()
+            }), 200
+        else:
+            return jsonify({
+                "status": "error",
+                "message": f"DWH update failed with code {result.returncode}",
+                "error": result.stderr[-1000:],
+                "timestamp": datetime.now().isoformat()
+            }), 500
+        
+    except subprocess.TimeoutExpired:
+        app.logger.error("DWH update timed out after 300 seconds")
         return jsonify({
-            "status": "success",
-            "message": "DWH update completed",
+            "status": "error",
+            "message": "DWH update timed out after 5 minutes",
             "timestamp": datetime.now().isoformat()
-        }), 200
+        }), 500
         
     except Exception as e:
         app.logger.error(f"DWH update failed: {str(e)}")
-        return jsonify({"status": "error", "message": str(e)}), 500
+        return jsonify({
+            "status": "error",
+            "message": str(e),
+            "timestamp": datetime.now().isoformat()
+        }), 500
 
 if __name__ == '__main__':
     app.run(host='0.0.0.0', port=5000, debug=True)
