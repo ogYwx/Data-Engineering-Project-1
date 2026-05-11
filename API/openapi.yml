@@ -2,7 +2,7 @@ openapi: 3.0.3
 info:
   title: Data Engineering Project API - DEP-G20
   description: |
-    REST API voor fietsdata in Vlaanderen of weerdata.
+    REST API voor fietsdata, weerdata en bluebikes data.
     Geeft toegang tot telpaaldata, weerdata en BlueBikes data.
   version: 1.0.0
   contact:

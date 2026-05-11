@@ -9,8 +9,13 @@ De volledige OpenAPI 3.0 specificatie staat in [`openapi.yml`](./openapi.yml).
 De API draait op de VM en is **niet rechtstreeks bereikbaar** van buiten. Maak eerst een SSH tunnel aan:
 
 ```bash
-ssh -L 5000:localhost:5000 vicuser@<vm-ip>
+# Op het schoolnetwerk
+ssh -L 5000:localhost:5000 vicuser@10.11.2.73 -N
+
+# Van buiten het schoolnetwerk
+ssh -p 41285 -L 5000:localhost:5000 vicuser@vichogent.be -N
 ```
+
 
 De API is daarna bereikbaar op `http://localhost:5000`.
 
