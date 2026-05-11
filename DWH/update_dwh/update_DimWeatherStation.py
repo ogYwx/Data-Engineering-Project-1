@@ -2,9 +2,11 @@ import os
 import pandas as pd
 from update_dwh.assisting_functions import update_DimLocation_for_weatherstations
 
+COORD_PRECISION = 4
+
 def update_DimWeatherStation(engine):
     """Voeg nieuwe weerstations toe uit aws_station.csv, met controle op dubbels."""
-    
+
     bestand = "data/aws_station.csv"
     if not os.path.exists(bestand):
         print("  Geen weerstations CSV bestand gevonden")
@@ -18,7 +20,7 @@ def update_DimWeatherStation(engine):
     try:
         df_existing = pd.read_sql(
             "SELECT WeatherStationKey, WeatherStationID, Name, Point, location_key, Altitude "
-            "FROM DimWeatherStation", 
+            "FROM DimWeatherStation",
             engine
         )
         print(f"  {len(df_existing)} bestaande weerstations in DWH")
@@ -27,32 +29,34 @@ def update_DimWeatherStation(engine):
         df_existing = pd.DataFrame()
 
     # Identificeer weerstations op basis van unieke combinaties
-    if 'WeatherStationID' in df_new.columns:
-        # Filter op basis van ID
-        if not df_existing.empty and 'WeatherStationID' in df_existing.columns:
-            bestaande_ids = set(df_existing['WeatherStationID'].astype(str))
-            df_new['is_nieuw_op_id'] = ~df_new['WeatherStationID'].astype(str).isin(bestaande_ids)
-        else:
-            df_new['is_nieuw_op_id'] = True
-    else:
+    if 'WeatherStationID' not in df_new.columns:
         print("  Geen WeatherStationID kolom gevonden in CSV!")
         return
 
-    # Controleer op dubbele locaties
+    # Normalize WeatherStationID types
+    df_new['WeatherStationID'] = df_new['WeatherStationID'].astype(str).str.strip()
+
+    if not df_existing.empty and 'WeatherStationID' in df_existing.columns:
+        bestaande_ids = set(df_existing['WeatherStationID'].astype(str).str.strip())
+        df_new['is_nieuw_op_id'] = ~df_new['WeatherStationID'].isin(bestaande_ids)
+    else:
+        df_new['is_nieuw_op_id'] = True
+
+    # Controleer op dubbele locaties — gebruik consistente precisie
     try:
         df_locaties = pd.read_sql(
-            "SELECT location_key, latitude, longitude FROM DimLocation", 
+            "SELECT location_key, latitude, longitude FROM DimLocation",
             engine
         )
-        df_locaties['lat_round'] = df_locaties['latitude'].round(6)
-        df_locaties['lon_round'] = df_locaties['longitude'].round(6)
+        df_locaties['lat_round'] = df_locaties['latitude'].round(COORD_PRECISION)
+        df_locaties['lon_round'] = df_locaties['longitude'].round(COORD_PRECISION)
         bestaande_locaties = set(zip(df_locaties['lat_round'], df_locaties['lon_round']))
     except Exception:
         bestaande_locaties = set()
 
-    # Rond coördinaten af voor matching
-    df_new['lat_round'] = pd.to_numeric(df_new['Latitude'], errors='coerce').round(4)
-    df_new['lon_round'] = pd.to_numeric(df_new['Longitude'], errors='coerce').round(5)
+    # Rond coördinaten af voor matching — zelfde precisie als hierboven
+    df_new['lat_round'] = pd.to_numeric(df_new['Latitude'], errors='coerce').round(COORD_PRECISION)
+    df_new['lon_round'] = pd.to_numeric(df_new['Longitude'], errors='coerce').round(COORD_PRECISION)
 
     # Markeer welke locaties al bestaan
     df_new['locatie_bestaat_al'] = df_new.apply(
@@ -61,10 +65,10 @@ def update_DimWeatherStation(engine):
 
     # Alleen nieuwe weerstations die nog niet bestaan op ID EN locatie
     df_te_verwerken = df_new[df_new['is_nieuw_op_id'] & ~df_new['locatie_bestaat_al']].copy()
-    
+
     # Verwijder ook dubbele locaties binnen de nieuwe data zelf
     df_te_verwerken = df_te_verwerken.drop_duplicates(subset=['lat_round', 'lon_round'])
-    
+
     print(f"  {len(df_te_verwerken)} nieuwe weerstations om toe te voegen")
 
     if len(df_te_verwerken) == 0:
@@ -77,31 +81,18 @@ def update_DimWeatherStation(engine):
         'Latitude': 'latitude',
         'Longitude': 'longitude'
     })
-    
-    # Voeg adresgegevens toe als ze beschikbaar zijn in de CSV
-    if 'postcode' in df_te_verwerken.columns:
-        df_nieuwe_locaties['postal_code'] = df_te_verwerken['postcode']
-    else:
-        df_nieuwe_locaties['postal_code'] = None
-        
-    if 'gemeente' in df_te_verwerken.columns:
-        df_nieuwe_locaties['municipality'] = df_te_verwerken['gemeente']
-    else:
-        df_nieuwe_locaties['municipality'] = None
-        
-    if 'provincie' in df_te_verwerken.columns:
-        df_nieuwe_locaties['province'] = df_te_verwerken['provincie']
-    else:
-        df_nieuwe_locaties['province'] = None
-    
+
+    df_nieuwe_locaties['postal_code'] = df_te_verwerken['postcode'] if 'postcode' in df_te_verwerken.columns else None
+    df_nieuwe_locaties['municipality'] = df_te_verwerken['gemeente'] if 'gemeente' in df_te_verwerken.columns else None
+    df_nieuwe_locaties['province'] = df_te_verwerken['provincie'] if 'provincie' in df_te_verwerken.columns else None
     df_nieuwe_locaties['main_municipality'] = None
 
     # Roep de update_DimLocation functie aan
     df_all_loc = update_DimLocation_for_weatherstations(engine, df_nieuwe_locaties)
 
-    # Koppel location_key aan de nieuwe weerstations
-    df_all_loc['lat_round'] = pd.to_numeric(df_all_loc['latitude'], errors='coerce').round(4)
-    df_all_loc['lon_round'] = pd.to_numeric(df_all_loc['longitude'], errors='coerce').round(5)
+    # Koppel location_key aan de nieuwe weerstations — zelfde precisie
+    df_all_loc['lat_round'] = pd.to_numeric(df_all_loc['latitude'], errors='coerce').round(COORD_PRECISION)
+    df_all_loc['lon_round'] = pd.to_numeric(df_all_loc['longitude'], errors='coerce').round(COORD_PRECISION)
 
     df_te_verwerken = df_te_verwerken.merge(
         df_all_loc[['location_key', 'lat_round', 'lon_round']],
@@ -121,21 +112,8 @@ def update_DimWeatherStation(engine):
     max_key = 0
     if not df_existing.empty and 'WeatherStationKey' in df_existing.columns:
         max_key = df_existing['WeatherStationKey'].max()
-    
-    df_te_verwerken['WeatherStationKey'] = range(max_key + 1, max_key + 1 + len(df_te_verwerken))
 
-    # Hernoem kolommen naar database namen
-    rename_map = {
-        'WeatherStationID': 'WeatherStationID',
-        'Name': 'Name',
-        'Point': 'Point',
-        'Altitude': 'Altitude'
-    }
-    
-    # Alleen kolommen die bestaan hernoemen
-    for oud, nieuw in rename_map.items():
-        if oud in df_te_verwerken.columns:
-            df_te_verwerken = df_te_verwerken.rename(columns={oud: nieuw})
+    df_te_verwerken['WeatherStationKey'] = range(max_key + 1, max_key + 1 + len(df_te_verwerken))
 
     # Selecteer de juiste kolommen
     needed = ['WeatherStationKey', 'WeatherStationID', 'Name', 'Point', 'location_key', 'Altitude']

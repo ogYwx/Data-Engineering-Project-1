@@ -27,7 +27,12 @@ def get_address(lat, lon):
             data = response.json()
             address = data.get("address", {})
             postcode = address.get("postcode", "")
-            gemeente = (address.get("city") or address.get("town") or address.get("village") or address.get("municipality") or "")
+            gemeente = (
+                address.get("city") or
+                address.get("town") or
+                address.get("village") or
+                address.get("municipality") or ""
+            )
             provincie = address.get("state", "")
             return postcode, gemeente, provincie
         elif response.status_code == 429:
@@ -43,43 +48,60 @@ def transform_aws_station(filename):
     with open(filename, newline="", encoding="utf-8") as f:
         reader = csv.DictReader(f)
         rows = list(reader)
-    new_fieldnames = ["WeatherStationKey", "WeatherStationID", "Name", "point", "Latitude", "Longitude", "altitude", "postcode", "gemeente", "provincie"]
+
+    new_fieldnames = [
+        "WeatherStationKey", "WeatherStationID", "Name", "point",
+        "Latitude", "Longitude", "altitude", "postcode", "gemeente", "provincie"
+    ]
     transformed_rows = []
+
     for row in rows:
         geom = row.get("the_geom", "").strip()
-        lon = ""
         lat = ""
+        lon = ""
+
         if geom.startswith("POINT"):
             cleaned = geom.replace("POINT", "").replace("(", "").replace(")", "").strip()
             parts = cleaned.split()
             if len(parts) == 2:
-                lat = parts[0]
-                lon = parts[1]
+                # WKT POINT format is POINT(longitude latitude)
+                lon = parts[0]  # ← first value is longitude
+                lat = parts[1]  # ← second value is latitude
+
         print("DEBUG ->", geom, "| lat:", lat, "| lon:", lon)
+
         postcode, gemeente, provincie = ("", "", "")
         if lat and lon:
             postcode, gemeente, provincie = get_address(lat, lon)
             time.sleep(1)
+
         transformed_rows.append({
             "WeatherStationKey": row.get("FID", ""),
-            "WeatherStationID": row.get("code", ""),
-            "Name": row.get("name", ""),
-            "point": geom,
-            "Latitude": lat,
-            "Longitude": lon,
-            "altitude": row.get("altitude", ""),
-            "postcode": postcode if postcode else "",
-            "gemeente": gemeente if gemeente else "",
-            "provincie": provincie if provincie else ""
+            "WeatherStationID":  row.get("code", ""),
+            "Name":              row.get("name", ""),
+            "point":             geom,
+            "Latitude":          lat,
+            "Longitude":         lon,
+            "altitude":          row.get("altitude", ""),
+            "postcode":          postcode if postcode else "",
+            "gemeente":          gemeente if gemeente else "",
+            "provincie":         provincie if provincie else ""
         })
+
     with open(filename, "w", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=new_fieldnames)
         writer.writeheader()
         writer.writerows(transformed_rows)
+
     print("aws_station succesvol getransformeerd!")
 
 def download_wfs_csv(layer_name, filename):
-    params = {"service": "WFS", "request": "GetFeature", "typeName": layer_name, "outputFormat": "csv"}
+    params = {
+        "service": "WFS",
+        "request": "GetFeature",
+        "typeName": layer_name,
+        "outputFormat": "csv"
+    }
     print(f"Downloading {layer_name} …")
     resp = requests.get(base_url, params=params)
     if resp.status_code == 200:
@@ -101,5 +123,3 @@ except Exception as e:
     log_error("weerdata.py", e)
     print(f"Fout: {e}")
     raise
-
-
