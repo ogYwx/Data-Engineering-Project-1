@@ -4,10 +4,10 @@ BEGIN
     SET NOCOUNT ON;
 
     SELECT DISTINCT
-        name
+        counting_point_name
     FROM
         DimCountingPoint
     ORDER BY
-        name ASC;
+        counting_point_name ASC;
 END
 GO
