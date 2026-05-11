@@ -189,6 +189,33 @@ def get_total_cyclists_on_date(name, date):
     except Exception as e:
         app.logger.error(f"Error in get_total_cyclists_on_date: {str(e)}")
         return jsonify({"error": str(e)}), 500
+    
+
+@app.route('/api/countingpoints', methods=['GET'])
+def get_all_counting_points():
+    """
+    Geeft een lijst van alle beschikbare telpalen
+    """
+    try:
+        engine = get_engine()
+        with engine.connect() as conn:
+            result = conn.execute(text("EXEC GetAllCountingPoints"))
+
+            counting_points = []
+            for row in result:
+                counting_points.append({
+                    "name": row[0]
+                })
+
+            return jsonify({
+                "total": len(counting_points),
+                "counting_points": counting_points
+            }), 200
+
+    except Exception as e:
+        app.logger.error(f"Error in get_all_counting_points: {str(e)}")
+        return jsonify({"error": str(e)}), 500
+
 
 @app.route('/api/weatherstations/<string:name>/wind/<string:date>', methods=['GET'])
 def get_wind_data(name, date):

@@ -46,6 +46,12 @@ ssh -p 41285 -L 5000:localhost:5000 vicuser@vichogent.be -N
 Vervolgens stel je de connectiestring in via `DWH/connection_string.json`.
 Zie de `DWH/README.md` voor meer details.
 
+
+### Backups
+
+Er wordt elke nacht om 02u een back up genomen van de DWH. Deze worden bewaard als .bak bestanden. Dit wordt 7 dagen bewaard en daarna wordt het oudste .bak bestand verwijderd. Dit zorgt ervoor dat we constant een werkende versie hebben tot op 1 week.
+
+
 ## Info
 
 Voor alle info rond het project: zie Chamilo.

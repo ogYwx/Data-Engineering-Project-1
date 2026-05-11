@@ -72,6 +72,7 @@ def main():
         "02_GetTotaalFietsersOpDatum.sql", 
         "03_GetWindData.sql",
         "04_GetBlueBikesStats.sql"
+        "05_GetAllCountingPoints.sql"
     ]
     
     for sql_file in sql_files:
