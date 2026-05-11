@@ -16,7 +16,6 @@ ssh -L 5000:localhost:5000 vicuser@10.11.2.73 -N
 ssh -p 41285 -L 5000:localhost:5000 vicuser@vichogent.be -N
 ```
 
-
 De API is daarna bereikbaar op `http://localhost:5000`.
 
 ---
@@ -34,6 +33,7 @@ De API is daarna bereikbaar op `http://localhost:5000`.
 
 | Method | Endpoint | Beschrijving |
 |:---|:---|:---|
+| GET | `/api/countingpoints` | Lijst van telpalen |
 | GET | `/api/countingpoints/{name}/total?period=day` | Totaal fietsers vandaag |
 | GET | `/api/countingpoints/{name}/total?period=week` | Totaal fietsers deze week |
 | GET | `/api/countingpoints/{name}/total?period=month` | Totaal fietsers deze maand |
@@ -73,6 +73,9 @@ curl http://localhost:5000/api/stats
 
 # BlueBike statistieken
 curl http://localhost:5000/api/bluebikes/stats
+
+# Alle telpalen ophalen
+curl http://localhost:5000/api/countingpoints
 
 # Telpaal: totaal vandaag
 curl "http://localhost:5000/api/countingpoints/Oostende%20-%20Gistelsesteenweg%20(Oost)/total?period=day"

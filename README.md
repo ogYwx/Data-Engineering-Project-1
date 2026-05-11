@@ -19,6 +19,37 @@
 ```
 Elke map bevat een eigen `README.md` met meer uitleg.
 
+
+## Python Virtual Environment
+
+We maken gebruik van een Python virtual environment (`venv`).  
+Maak de virtual environment aan in de root directory van het project.
+
+### macOS / Linux
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+```
+
+### Windows (Command Prompt)
+
+```cmd
+python -m venv .venv
+.venv\Scripts\activate
+```
+
+
+Als de virtual environment actief is, zie je `(.venv)` helemaal vooraan in de terminal.
+
+## Requirements installeren
+
+Installeer alle vereiste packages terwijl de `.venv` actief is om conflicten met globale Python packages te voorkomen.
+
+```bash
+pip install -r requirements.txt # terwijl je in root folder zit /home/vicuser/School/data-engineering-project-i-2025-2026-dep-g20 
+```
+
 ## Verbinding met de databank
 
 Voordat je verbinding kan maken met het DWH, moet je een SSH-tunnel opzetten:
@@ -47,11 +78,23 @@ Vervolgens stel je de connectiestring in via `DWH/connection_string.json`.
 Zie de `DWH/README.md` voor meer details.
 
 
-### Backups
-
-Er wordt elke nacht om 02u een back up genomen van de DWH. Deze worden bewaard als .bak bestanden. Dit wordt 7 dagen bewaard en daarna wordt het oudste .bak bestand verwijderd. Dit zorgt ervoor dat we constant een werkende versie hebben tot op 1 week.
+### Backups en automatisatie
 
 
-## Info
+Het ophalen en verwerken van de data loopt automatisch op de VM. De output en foutmeldingen worden bijgehouden in de map logs.
 
-Voor alle info rond het project: zie Chamilo.
+    BlueBike data: Elke 5 minuten tijdens de ochtend  en avondspits op weekdagen (07:00-10:00 & 16:00-19:00).
+
+    Weerdata: Dagelijks om 06:00.
+
+    Telpalen (Fietsdata): Wekelijks op maandagochtend om 07:00.
+
+    Fietsvergoedingen (via Gmail): Wekelijks op zondagavond om 17:00.
+
+    Database (DWH) Update: Dagelijks om 20:00.
+
+    DWH Back-ups: Elke nacht om 02:00. Back-ups (.bak) worden maximaal 7 dagen bewaard.
+
+    API: Start automatisch weer op wanneer de VM herstart of crasht voor constante beschikbaarheid.
+
+

@@ -7,7 +7,7 @@ BACKUP_FILE="$BACKUP_DIR/DWH_$DATE.bak"
 mkdir -p $BACKUP_DIR
 
 docker exec sqlserver /opt/mssql-tools18/bin/sqlcmd \
-  -S localhost -U sa -P "YourStrongPassword123" \
+  -S localhost -U dbadmin -P "EenSterkWachtwoord!123" \
   -C -Q "BACKUP DATABASE [DWH] TO DISK = '/var/opt/mssql/backup/DWH_$DATE.bak' WITH FORMAT, INIT, COMPRESSION"
 
 # Copy from container to host
