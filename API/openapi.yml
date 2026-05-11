@@ -1,0 +1,343 @@
+openapi: 3.0.3
+info:
+  title: Data Engineering Project API - DEP-G20
+  description: |
+    REST API voor fietsdata in Vlaanderen of weerdata.
+    Geeft toegang tot telpaaldata, weerdata en BlueBikes data.
+  version: 1.0.0
+  contact:
+    name: DEP-G20
+
+servers:
+  - url: http://localhost:5000
+    description: Toegang via ssh tunnel
+
+paths:
+  /health:
+    get:
+      summary: Health check
+      description: Controleer of de API actief is.
+      tags:
+        - Algemeen
+      responses:
+        '200':
+          description: API is actief
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: ok
+                  message:
+                    type: string
+                    example: API is running
+                  timestamp:
+                    type: string
+                    format: date-time
+
+  /api/stats:
+    get:
+      summary: API gebruiksstatistieken
+      description: Geeft statistieken over het gebruik van alle endpoints.
+      tags:
+        - Algemeen
+      responses:
+        '200':
+          description: Statistieken per endpoint
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties:
+                  type: object
+                  properties:
+                    count:
+                      type: integer
+                    errors:
+                      type: integer
+                    avg_duration_ms:
+                      type: number
+                    max_duration_ms:
+                      type: number
+                    min_duration_ms:
+                      type: number
+                    error_rate:
+                      type: number
+
+  /api/countingpoints/{name}/total:
+    get:
+      summary: Totaal fietsers per periode
+      description: Geeft het totaal aantal fietsers voor een telpaal over een opgegeven periode.
+      tags:
+        - Telpalen
+      parameters:
+        - name: name
+          in: path
+          required: true
+          description: Naam van de telpaal
+          schema:
+            type: string
+          example: Oostende - Gistelsesteenweg (Oost)
+        - name: period
+          in: query
+          required: false
+          description: Periode waarvoor het totaal berekend wordt
+          schema:
+            type: string
+            enum: [day, week, month, year]
+            default: day
+      responses:
+        '200':
+          description: Totaal aantal fietsers
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  counting_point:
+                    type: string
+                  period:
+                    type: string
+                  since_date:
+                    type: string
+                    format: date
+                  current_date:
+                    type: string
+                    format: date
+                  total_cyclists:
+                    type: integer
+              example:
+                counting_point: Oostende - Gistelsesteenweg (Oost)
+                period: week
+                since_date: "2026-05-04"
+                current_date: "2026-05-11"
+                total_cyclists: 3421
+        '400':
+          description: Ongeldige periode
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+                    example: "Ongeldige periode. Gebruik: day, week, month, year"
+        '404':
+          description: Telpaal niet gevonden
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+        '500':
+          description: Serverfout
+
+  /api/countingpoints/{name}/total/{date}:
+    get:
+      summary: Totaal fietsers op een specifieke datum
+      description: Geeft het totaal aantal fietsers voor een telpaal op een specifieke datum.
+      tags:
+        - Telpalen
+      parameters:
+        - name: name
+          in: path
+          required: true
+          description: Naam van de telpaal
+          schema:
+            type: string
+          example: Oostende - Gistelsesteenweg (Oost)
+        - name: date
+          in: path
+          required: true
+          description: Datum in formaat YYYY-MM-DD
+          schema:
+            type: string
+            format: date
+          example: "2024-08-04"
+      responses:
+        '200':
+          description: Fietsersdata op de opgegeven datum
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  counting_point:
+                    type: string
+                  date:
+                    type: string
+                    format: date
+                  day_name:
+                    type: string
+                  total_cyclists:
+                    type: integer
+              example:
+                counting_point: Oostende - Gistelsesteenweg (Oost)
+                date: "2024-08-04"
+                day_name: Sunday
+                total_cyclists: 874
+        '400':
+          description: Ongeldige datum of datum in de toekomst
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+        '404':
+          description: Geen data gevonden
+        '500':
+          description: Serverfout
+
+  /api/weatherstations/{name}/wind/{date}:
+    get:
+      summary: Winddata voor een weerstation
+      description: Geeft windsnelheid en windstoten voor een weerstation op een specifieke datum.
+      tags:
+        - Weerstations
+      parameters:
+        - name: name
+          in: path
+          required: true
+          description: Naam van het weerstation (lowercase)
+          schema:
+            type: string
+          example: zeebrugge
+        - name: date
+          in: path
+          required: true
+          description: Datum in formaat YYYY-MM-DD
+          schema:
+            type: string
+            format: date
+          example: "2024-08-04"
+      responses:
+        '200':
+          description: Winddata op de opgegeven datum
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  weather_station:
+                    type: string
+                  date:
+                    type: string
+                    format: date
+                  wind_speed_10m:
+                    type: number
+                    nullable: true
+                  wind_gusts_speed:
+                    type: number
+                    nullable: true
+                  unit:
+                    type: string
+                    example: m/s
+              example:
+                weather_station: zeebrugge
+                date: "2024-08-04"
+                wind_speed_10m: 4.2
+                wind_gusts_speed: 7.8
+                unit: m/s
+        '400':
+          description: Ongeldige datum of datum in de toekomst
+        '404':
+          description: Geen winddata gevonden
+        '500':
+          description: Serverfout
+
+  /api/bluebikes/stats:
+    get:
+      summary: BlueBike statistieken
+      description: Geeft het minimum en maximum aantal beschikbare fietsen per station over de laatste 7 dagen.
+      tags:
+        - BlueBikes
+      responses:
+        '200':
+          description: Statistieken per BlueBike-station
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  total_stations:
+                    type: integer
+                  period:
+                    type: string
+                    example: last_7_days
+                  stations:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        station_name:
+                          type: string
+                        min_bikes_available:
+                          type: integer
+                        max_bikes_available:
+                          type: integer
+                        since_date:
+                          type: string
+                          format: date
+                        current_date:
+                          type: string
+                          format: date
+        '500':
+          description: Serverfout
+
+  /api/dwh/update:
+    post:
+      summary: Forceer DWH update
+      description: Triggert manueel een volledige update van het Data Warehouse.
+      tags:
+        - Beheer
+      responses:
+        '200':
+          description: Update succesvol
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: success
+                  message:
+                    type: string
+                  output:
+                    type: string
+                  timestamp:
+                    type: string
+                    format: date-time
+        '500':
+          description: Update mislukt
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: error
+                  message:
+                    type: string
+                  timestamp:
+                    type: string
+                    format: date-time
+
+tags:
+  - name: Algemeen
+    description: Health check en statistieken
+  - name: Telpalen
+    description: Fietstelpaal data
+  - name: Weerstations
+    description: Weerdata per station
+  - name: BlueBikes
+    description: BlueBike beschikbaarheidsdata
+  - name: Beheer
+    description: Administratieve endpoints

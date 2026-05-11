@@ -10,8 +10,9 @@ import os
 # maak de Flask applicatie
 app = Flask(__name__)
 
-# maak logs map en bijhorende bestanden aan
+# paden
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+VENV_PYTHON = os.path.normpath(os.path.join(BASE_DIR, '..', '.venv', 'bin', 'python3'))
 LOGS_DIR = os.path.join(BASE_DIR, 'logs')
 STATS_FILE = os.path.join(BASE_DIR, 'logs', 'api_stats.json')
 os.makedirs(LOGS_DIR, exist_ok=True)
@@ -30,23 +31,17 @@ app.logger.info("API wordt gestart...")
 
 def get_engine():
     """Maak verbinding met de database via connection_string.json"""
-    script_dir = os.path.dirname(os.path.abspath(__file__))
-    json_path = os.path.normpath(os.path.join(script_dir, '..', 'DWH', 'connection_string.json'))
-
-    print(f"Zoeken naar: {json_path}")
+    json_path = os.path.normpath(os.path.join(BASE_DIR, '..', 'DWH', 'connection_string.json'))
 
     if not os.path.exists(json_path):
-        print(f"Bestand niet gevonden!")
-        print(f"Huidige map: {os.getcwd()}")
-        dwh_path = os.path.join(script_dir, '..', 'DWH')
+        dwh_path = os.path.join(BASE_DIR, '..', 'DWH')
         if os.path.exists(dwh_path):
-            print(os.listdir(dwh_path))
+            app.logger.error(f"Bestanden in DWH: {os.listdir(dwh_path)}")
         raise FileNotFoundError(f"Kan connection_string.json niet vinden op {json_path}")
 
     with open(json_path, 'r') as file:
         data = json.load(file)
 
-    print(f"Verbinding maken met database...")
     return create_engine(data["connection_string"])
 
 def safe_float(value):
@@ -276,8 +271,7 @@ def force_dwh_update():
     Forceert een update van alle gegevens in de DWH
     """
     try:
-        current_dir = os.path.dirname(os.path.abspath(__file__))
-        script_path = os.path.normpath(os.path.join(current_dir, '..', 'DWH', 'update_db.py'))
+        script_path = os.path.normpath(os.path.join(BASE_DIR, '..', 'DWH', 'update_db.py'))
 
         if not os.path.exists(script_path):
             return jsonify({
@@ -285,10 +279,10 @@ def force_dwh_update():
                 "message": f"update_db.py niet gevonden op {script_path}"
             }), 500
 
-        app.logger.info(f"Start DWH update via {script_path}")
+        app.logger.info(f"Start DWH update via {script_path} met {VENV_PYTHON}")
 
         result = subprocess.run(
-            [sys.executable, script_path],
+            [VENV_PYTHON, script_path],
             capture_output=True,
             text=True,
             timeout=300
