@@ -1,4 +1,14 @@
 pandas
+matplotlib
+sqlalchemy
+scikit-learn
+statsmodels
+seaborn
+streamlit
+plotly
 requests
 numpy
-matplotlib
+SpeechRecognition
+python-dotenv
+groq
+pyodbc
