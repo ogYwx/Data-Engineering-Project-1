@@ -71,7 +71,7 @@ def main():
         "01_GetTotaalFietsersSinds.sql",
         "02_GetTotaalFietsersOpDatum.sql", 
         "03_GetWindData.sql",
-        "04_GetBlueBikesStats.sql"
+        "04_GetBlueBikesStats.sql",
         "05_GetAllCountingPoints.sql"
     ]
     
