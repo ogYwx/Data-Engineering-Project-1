@@ -47,7 +47,7 @@ Als de virtual environment actief is, zie je `(.venv)` helemaal vooraan in de te
 Installeer alle vereiste packages terwijl de `.venv` actief is om conflicten met globale Python packages te voorkomen.
 
 ```bash
-pip install -r requirements.txt # terwijl je in root folder zit /home/vicuser/School/data-engineering-project-i-2025-2026-dep-g20 
+pip install -r requirements.txt # terwijl je in root folder zit /home/vicuser/School/data-engineering-project-i-2025-2026-dep-g20 en venv geactiveerd hebt
 ```
 
 ## Verbinding met de databank
@@ -55,10 +55,6 @@ pip install -r requirements.txt # terwijl je in root folder zit /home/vicuser/Sc
 Voordat je verbinding kan maken met het DWH, moet je een SSH-tunnel opzetten:
 
 ```bash
-# Op het schoolnetwerk
-ssh -L 1433:localhost:1433 vicuser@10.11.2.73 -N
-
-# Van buiten het schoolnetwerk
 ssh -p 41285 -L 1433:localhost:1433 vicuser@vichogent.be -N
 ```
 
@@ -67,15 +63,12 @@ ssh -p 41285 -L 1433:localhost:1433 vicuser@vichogent.be -N
 De API draait op de VM en om te gebruiken maak je eerst een SSH tunnel aan:
 
 ```bash
-# Op het schoolnetwerk
-ssh -L 5000:localhost:5000 vicuser@10.11.2.73 -N
-
-# Van buiten het schoolnetwerk
 ssh -p 41285 -L 5000:localhost:5000 vicuser@vichogent.be -N
 ```
 
 Vervolgens stel je de connectiestring in via `DWH/connection_string.json`.
 Zie de `DWH/README.md` voor meer details.
+
 
 
 ### Backups en automatisatie

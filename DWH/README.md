@@ -44,6 +44,21 @@ Vult de databank **incrementeel** aan met nieuwe data (zonder alles te herladen)
 Volgt dezelfde volgorde als `fill_db.py`. Bedoeld om periodiek uitgevoerd te worden.
 
 
+### Docker
+
+Er word gebruik gemaakt van volume's bij docker zodat ons data persistent blijft zelfs als het vm uit zou schakelen
+
+
+Bekijken van bestaande volumes
+`docker volume ls`
+
+Inspecteren van volume
+`docker volume inspect <volume_naam>`
+
+Controleren of je docker container het volume gebruikt
+`docker inspect <container_naam>`
+
+
 ## Typische workflow
 
 > ⚠️ Voer deze scripts uit vanuit de projectroot:

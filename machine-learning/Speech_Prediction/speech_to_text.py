@@ -114,6 +114,7 @@ blue_bikes:
 
 HARD REGELS:
 - Gebruik NOOIT locaties uit een andere intent dan de gekozen intent.
+- Als het UKKEL gebruik dan als Locatie UCCLE
 - Als intent = fietsers → locatie MOET uit de fietsers lijst komen.
 - Als intent = weer → locatie MOET uit de weer lijst komen.
 - Als de locatie niet in de juiste lijst zit → return locatie = null.
